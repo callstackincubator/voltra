@@ -112,11 +112,9 @@ enum VoltraWidgetService {
     let propsStore = DynamicWidgetPropsStore()
 
     for widgetId in VoltraWidgetServer.serverDrivenWidgetIds {
-      let scope = WidgetScope.of(widgetId)
-
       try? propsStore.clearDynamicWidgetProps(for: widgetId)
-      statuses.clear(scope)
-      WidgetServerEtagStore.clear(scope)
+      statuses.clear(widgetId: widgetId)
+      WidgetServerEtagStore.clear(widgetId: widgetId)
     }
   }
 
@@ -176,8 +174,8 @@ enum VoltraWidgetService {
     let scope = WidgetScope.of(widgetId)
 
     WidgetServerSettingsStore.clear(scope: scope)
-    WidgetServerEtagStore.clear(scope)
-    DynamicWidgetServerPropsStore().clear(scope)
+    WidgetServerEtagStore.clear(widgetId: widgetId)
+    DynamicWidgetServerPropsStore().clear(widgetId: widgetId)
   }
 
   // MARK: - Server credentials (deprecated)
