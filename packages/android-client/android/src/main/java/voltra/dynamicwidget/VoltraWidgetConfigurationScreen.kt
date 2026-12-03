@@ -133,3 +133,15 @@ internal fun configurationRows(
             }
         }
     }
+
+/**
+ * The [edits] worth saving: only values that differ from what [rows] showed. Saving an unchanged
+ * value would still make it an instance value that hides later widget-type values (ADR 0006).
+ */
+internal fun changedValues(
+    rows: List<ConfigurationRow>,
+    edits: Map<String, String>,
+): Map<String, String> {
+    val shown = rows.associate { it.name to it.value }
+    return edits.filter { (name, value) -> shown[name] != value }
+}

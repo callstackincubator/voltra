@@ -105,6 +105,21 @@ class VoltraWidgetConfigurationScreenTest {
     }
 
     @Test
+    fun savesOnlyValuesThatDifferFromWhatTheScreenShowed() {
+        val rows =
+            listOf(
+                ConfigurationRow.Choices("team", "Team", "blue", listOf("red" to "Red", "blue" to "Blue")),
+                ConfigurationRow.Text("nickname", "Nickname", "Ace"),
+                ConfigurationRow.Text("city", "City", ""),
+            )
+
+        assertEquals(
+            mapOf("team" to "red"),
+            changedValues(rows, mapOf("team" to "red", "nickname" to "Ace", "city" to "")),
+        )
+    }
+
+    @Test
     fun closesWithoutDroppingThePlacementWhenItIsNotOneOfThisAppsWidgets() {
         val intent =
             Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 4242)

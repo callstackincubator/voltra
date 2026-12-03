@@ -27,7 +27,7 @@ export interface GenerateConfigDefaultsOptions {
  * And `assets/voltra/widget_configuration_screens.json` for widgets with `configurationScreen`:
  * each `appIntent` parameter in declared order, with the `voltra_widgets.xml` string names of its
  * title and option titles, so the configuration activity needs no copy of the resource-name rules.
- * Removed when no widget opts in.
+ * Removed when no widget opts in, together with its `res/raw/voltra_keep.xml`.
  */
 export async function generateAndroidConfigDefaults(options: GenerateConfigDefaultsOptions): Promise<void> {
   const { widgets, platformProjectRoot } = options
@@ -62,6 +62,7 @@ export async function generateAndroidConfigDefaults(options: GenerateConfigDefau
     // A stale file would keep offering a screen the app no longer declares.
     fs.rmSync(screensPath, { force: true })
   }
+  writeConfigurationScreenKeepFile(platformProjectRoot, screens)
   const dynamicParametersPath = path.join(voltraAssetsDir, 'widget_dynamic_parameters.json')
   if (Object.keys(dynamicParameters).length > 0) {
     fs.mkdirSync(voltraAssetsDir, { recursive: true })
@@ -109,4 +110,32 @@ function configurationScreens(widgets: AndroidWidgetConfig[]): Record<string, Co
     }))
   }
   return screens
+}
+
+/**
+ * The configuration activity looks its titles up by name, so resource shrinking sees no reference
+ * to them and could strip them. `res/raw/voltra_keep.xml` keeps exactly the strings the screen reads.
+ */
+function writeConfigurationScreenKeepFile(
+  platformProjectRoot: string,
+  screens: Record<string, ConfigurationScreenParameter[]>
+): void {
+  const keepPath = path.join(platformProjectRoot, 'app', 'src', 'main', 'res', 'raw', 'voltra_keep.xml')
+  const names = Object.values(screens).flatMap((parameters) =>
+    parameters.flatMap((parameter) => [
+      ...(parameter.title !== undefined ? [parameter.title] : []),
+      ...(parameter.options ?? []).map((option) => option.title),
+    ])
+  )
+  if (names.length === 0) {
+    fs.rmSync(keepPath, { force: true })
+    return
+  }
+  const keep = names.map((name) => `@string/${name}`).join(',')
+  fs.mkdirSync(path.dirname(keepPath), { recursive: true })
+  fs.writeFileSync(
+    keepPath,
+    `<?xml version="1.0" encoding="utf-8"?>\n<resources xmlns:tools="http://schemas.android.com/tools"\n    tools:keep="${keep}" />\n`,
+    'utf8'
+  )
 }

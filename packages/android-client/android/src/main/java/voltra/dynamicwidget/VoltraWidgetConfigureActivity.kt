@@ -126,7 +126,7 @@ class VoltraWidgetConfigureActivity : Activity() {
     }
 
     private fun close(save: Boolean) {
-        val values = if (save) edits.toMap() else emptyMap()
+        val values = if (save) changedValues(rows, edits) else emptyMap()
         if (values.isNotEmpty()) {
             // Written before finishing, so the picks survive even if the process goes right after.
             runBlocking {

@@ -146,8 +146,16 @@ describe('generateAndroidConfigDefaults', () => {
         ],
       })
 
+      // Resource shrinking cannot see names read through getIdentifier, so they are kept explicitly.
+      const keepFile = path.join(platformProjectRoot, 'app', 'src', 'main', 'res', 'raw', 'voltra_keep.xml')
+      expect(fs.readFileSync(keepFile, 'utf8')).toContain(
+        'tools:keep="@string/voltra_widget_scores_param_team_title,@string/voltra_widget_scores_param_units_title,' +
+          '@string/voltra_widget_scores_param_units_option_metric,@string/voltra_widget_scores_param_units_option_imperial"'
+      )
+
       await generateAndroidConfigDefaults({ platformProjectRoot, widgets: [{ ...scores, configurationScreen: false }] })
       expect(fs.existsSync(file)).toBe(false)
+      expect(fs.existsSync(keepFile)).toBe(false)
     } finally {
       cleanup()
     }
