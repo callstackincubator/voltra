@@ -136,6 +136,12 @@ public struct DynamicWidgetServerPropsStore {
     defaults?.removeObject(forKey: appWriteKey(scope))
   }
 
+  func clear(widgetId: String) {
+    guard let defaults else { return }
+    let scope = WidgetScope.of(widgetId)
+    WidgetScope.clearStoredRecords(for: [key(scope), appWriteKey(scope)], in: defaults)
+  }
+
   private func key(_ scope: WidgetScope) -> String {
     "Voltra_DynamicWidgetServer_v1_\(scope.storageKey)"
   }

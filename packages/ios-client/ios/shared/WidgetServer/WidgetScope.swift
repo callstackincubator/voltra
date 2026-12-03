@@ -52,4 +52,17 @@ public enum WidgetScope: Hashable, Sendable {
     }
     return .widget(id: widgetId)
   }
+
+  /// Remove widget-level and instance records even if the props index is already gone.
+  /// `#` separates instance keys from validated widget IDs, which cannot contain it.
+  static func clearStoredRecords(for widgetKeys: [String], in defaults: UserDefaults) {
+    for key in widgetKeys {
+      defaults.removeObject(forKey: key)
+    }
+
+    let instancePrefixes = widgetKeys.map { "\($0)#" }
+    for key in defaults.dictionaryRepresentation().keys where instancePrefixes.contains(where: { key.hasPrefix($0) }) {
+      defaults.removeObject(forKey: key)
+    }
+  }
 }
