@@ -37,8 +37,8 @@ struct DynamicWidgetPropsUserDefaultsStorage: DynamicWidgetPropsStorage {
     userDefaults.string(forKey: key)
   }
 
-  // No synchronize(): it is deprecated, and on device it can return false for a write that landed,
-  // which made every server fetch count as a failed commit.
+  // No synchronize(): Apple documents it as unnecessary, and on device it can return false for a write
+  // that landed, which made every server fetch count as a failed commit.
   func set(_ value: String, forKey key: String) throws {
     userDefaults.set(value, forKey: key)
   }
