@@ -13,6 +13,10 @@ while on iOS the same `appIntent.parameters` generate the system Edit Widget
 sheet. ADR 0014 adds `dynamicOptions`, whose choices the user cannot pick on
 Android without a screen the app builds itself (#400).
 
+This ADR decides what ADR 0006 ("Scope") and ADR 0014 ("Picking a value per
+placement") left open: the launcher-side flow, which parameters and widgets it
+covers, and what happens below Android 12.
+
 What Android provides, from the platform documentation:
 
 - A provider declares `android:configure`, an activity the host starts with
@@ -71,14 +75,29 @@ titles, so the activity reads localized copy from the app's resources without
 its own copy of the resource-name rules. A missing title falls back to the
 parameter name, a missing option title to its value.
 
+The activity looks these strings up by name, so resource shrinking cannot see
+that they are used. The plugin also writes `res/raw/voltra_keep.xml`, a
+`tools:keep` list of exactly those strings, and removes it when no widget opts
+in.
+
+The one string not taken from `app.json` is the message for a `dynamicOptions`
+parameter without choices, `voltra_configure_no_choices`. Voltra ships it in
+English; an app translates it by defining the same string in its
+`res/values-<locale>/`.
+
 ### Saving
 
-OK writes the changed values as the placement's instance values in one
-transaction, the same write as `setWidgetInstanceConfiguration`, recomputes the
+OK writes the values the user changed as the placement's instance values in
+one transaction, the same write as `setWidgetInstanceConfiguration`, recomputes the
 server-update scope (ADR 0007), and redraws that placement. Cancel or back
 leaves without writing. Either way the placement is redrawn, so a launcher that
 opens the screen on add despite `configuration_optional` still gets its first
 render.
+
+A value confirmed without a change, such as a text field accepted as shown or
+the choice that was already picked, is not written. Under ADR 0006 an instance
+value hides later widget-type values for that placement, so saving one the user
+did not change would pin a value they never chose.
 
 The activity always returns `RESULT_OK` with the `appWidgetId`, so no way out
 can make a launcher drop the widget.
