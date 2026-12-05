@@ -407,8 +407,8 @@ public class VoltraModuleImpl {
     await VoltraDynamicLiveActivityRegistry.shared.reload(definitionIds: nil)
   }
 
-  /// Stores the choices of a widget's `dynamicOptions` Edit Widget parameter and reloads that
-  /// widget, so a placement whose choice went away falls back to the first one at once.
+  /// Stores the choices of a widget's `dynamicOptions` Edit Widget parameter and reloads every widget
+  /// that shows them, so a placement whose choice went away falls back to the first one at once.
   func setWidgetParameterOptions(widgetId: String, parameter: String, optionsJson: String) async throws {
     if let targetError = WidgetParameterOptionsTargetError.check(
       widgetId: widgetId,
@@ -420,8 +420,20 @@ public class VoltraModuleImpl {
       throw targetError
     }
     let options = try JSONDecoder().decode([WidgetParameterOption].self, from: Data(optionsJson.utf8))
-    try VoltraWidgetDefaults.setWidgetParameterOptions(options, widgetId: widgetId, parameter: parameter)
-    VoltraWidgetService.reloadTimeline(for: widgetId)
+    let location = WidgetParameterOptionsLocation.of(
+      widgetId: widgetId,
+      parameter: parameter,
+      parameterEntities: Bundle.main.object(forInfoDictionaryKey: VoltraStorageKeys.dynamicWidgetParameterEntities)
+        as? [String: [String: String]] ?? [:]
+    )
+    switch location {
+    case let .widget(widgetId, parameter):
+      try VoltraWidgetDefaults.setWidgetParameterOptions(options, widgetId: widgetId, parameter: parameter)
+      VoltraWidgetService.reloadTimeline(for: widgetId)
+    case let .entity(name, widgetIds):
+      try VoltraWidgetDefaults.setEntityParameterOptions(options, entityName: name)
+      widgetIds.forEach(VoltraWidgetService.reloadTimeline(for:))
+    }
   }
 
   func updateWidget(widgetId: String, jsonString: String, options: UpdateWidgetOptions?) async throws {

@@ -411,6 +411,7 @@ function claimSwiftType(emittedTypes: Set<string>, name: string): boolean {
  * A `dynamicOptions` parameter lists choices the app sets at runtime with
  * `setWidgetParameterOptions`, so it becomes an `AppEntity` whose query reads them from the App
  * Group. The first choice is the default, and a placement whose choice went away falls back to it.
+ * A named entity reads one set of choices, shared by every widget that declares it.
  */
 function generateDynamicOptionEntity(widgetId: string, parameter: AppIntentParameter): string {
   const entityName = dynamicOptionEntityName(widgetId, parameter)
@@ -442,9 +443,11 @@ function generateDynamicOptionEntity(widgetId: string, parameter: AppIntentParam
     '  func fallbackValue() -> String { choices().first?.id ?? "" }',
     '',
     `  private func choices() -> [${entityName}] {`,
-    `    VoltraWidgetDefaults.widgetParameterOptions(widgetId: "${escapeForSwiftStringLiteral(
-      widgetId
-    )}", parameter: "${escapeForSwiftStringLiteral(parameter.name)}")`,
+    parameter.entityName
+      ? `    VoltraWidgetDefaults.entityParameterOptions(entityName: "${entityName}")`
+      : `    VoltraWidgetDefaults.widgetParameterOptions(widgetId: "${escapeForSwiftStringLiteral(
+          widgetId
+        )}", parameter: "${escapeForSwiftStringLiteral(parameter.name)}")`,
     `      .map { ${entityName}(id: $0.value, title: $0.title) }`,
     '  }',
     '}',

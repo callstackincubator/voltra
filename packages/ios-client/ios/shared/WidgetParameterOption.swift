@@ -12,6 +12,27 @@ public struct WidgetParameterOption: Codable, Equatable, Sendable {
   }
 }
 
+/// Where `setWidgetParameterOptions` stores a parameter's choices: with the widget, or, when the
+/// parameter names its entity, once for the entity, which every widget that declares it reads.
+public enum WidgetParameterOptionsLocation: Equatable {
+  case widget(widgetId: String, parameter: String)
+  /// `widgetIds` are every widget that declares the entity, the ones to reload.
+  case entity(name: String, widgetIds: [String])
+
+  /// [parameterEntities] is the `Voltra_DynamicWidgetParameterEntities` Info.plist map.
+  public static func of(
+    widgetId: String,
+    parameter: String,
+    parameterEntities: [String: [String: String]]
+  ) -> WidgetParameterOptionsLocation {
+    guard let name = parameterEntities[widgetId]?[parameter] else {
+      return .widget(widgetId: widgetId, parameter: parameter)
+    }
+    let widgetIds = parameterEntities.filter { $0.value.values.contains(name) }.keys.sorted()
+    return .entity(name: name, widgetIds: widgetIds)
+  }
+}
+
 /// Why `setWidgetParameterOptions` cannot store choices for a widget's parameter. The bridge turns
 /// each `errorCode` into the matching `VOLTRA_WIDGET_*` promise code (NativeVoltra.mm).
 public enum WidgetParameterOptionsTargetError: Error, Equatable, CustomNSError {

@@ -49,6 +49,24 @@ final class WidgetParameterOptionTests: XCTestCase {
     XCTAssertEqual(check("prayer_times", "masjid"), .parameterNotDeclared(widgetId: "prayer_times", parameter: "masjid"))
   }
 
+  func testStoresANamedEntitysChoicesOnceForEveryWidgetThatDeclaresIt() {
+    let parameterEntities = [
+      "prayer_times": ["masjid": "FollowedMasjid"],
+      "prayer_times_lock_screen": ["masjid": "FollowedMasjid"],
+      "other": ["team": "FollowedTeam"],
+    ]
+    func location(_ widgetId: String, _ parameter: String) -> WidgetParameterOptionsLocation {
+      WidgetParameterOptionsLocation.of(widgetId: widgetId, parameter: parameter, parameterEntities: parameterEntities)
+    }
+
+    XCTAssertEqual(
+      location("prayer_times_lock_screen", "masjid"),
+      .entity(name: "FollowedMasjid", widgetIds: ["prayer_times", "prayer_times_lock_screen"])
+    )
+    XCTAssertEqual(location("other", "team"), .entity(name: "FollowedTeam", widgetIds: ["other"]))
+    XCTAssertEqual(location("unnamed", "masjid"), .widget(widgetId: "unnamed", parameter: "masjid"))
+  }
+
   func testATargetErrorCarriesTheCodeTheBridgeMaps() {
     let error = WidgetParameterOptionsTargetError.parameterNotDeclared(widgetId: "w", parameter: "p") as NSError
 
