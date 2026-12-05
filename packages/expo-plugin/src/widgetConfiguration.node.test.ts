@@ -122,25 +122,19 @@ describe('validateWidgetConfigurationCopy', () => {
     ).toThrow(entityError)
   })
 
-  it('rejects intent and entity names that are Swift keywords, generated-code types or Voltra types', () => {
+  it("rejects intent and entity names starting with 'Voltra', and leaves other clashes to the compiler", () => {
     const withAppIntent = (appIntent: Record<string, unknown>) => ({ id: 'w', appIntent } as never)
     const parameter = { name: 'masjid', title: 'Masjid', dynamicOptions: true }
+    const validate = (appIntent: Record<string, unknown>) =>
+      validateWidgetConfigurationCopy(withAppIntent(appIntent), { requireParameterTitle: true })
 
-    for (const intentName of ['Any', 'Self', 'class', '_', 'String', 'Timeline', 'VoltraWidget_w_Intent']) {
-      expect(() =>
-        validateWidgetConfigurationCopy(withAppIntent({ intentName, parameters: [parameter] }), {
-          requireParameterTitle: true,
-        })
-      ).toThrow('appIntent.intentName must start with a letter or underscore')
-    }
-    // `Entity` would generate `EntityQuery`, the AppIntents protocol it conforms to.
-    for (const entityName of ['String', 'Entity', 'VoltraClientWidgetEntry']) {
-      expect(() =>
-        validateWidgetConfigurationCopy(withAppIntent({ parameters: [{ ...parameter, entityName }] }), {
-          requireParameterTitle: true,
-        })
-      ).toThrow("appIntent parameter 'masjid' entityName needs dynamicOptions")
-    }
+    expect(() => validate({ intentName: 'VoltraWidget_w_Intent', parameters: [parameter] })).toThrow(
+      "appIntent.intentName must start with a letter or underscore, contain only letters, digits and underscores, and not start with 'Voltra'"
+    )
+    expect(() => validate({ parameters: [{ ...parameter, entityName: 'VoltraClientWidgetEntry' }] })).toThrow(
+      "appIntent parameter 'masjid' entityName needs dynamicOptions"
+    )
+    expect(() => validate({ intentName: 'View', parameters: [{ ...parameter, entityName: 'Color' }] })).not.toThrow()
   })
 
   it('rejects duplicate option values, invalid names and bad locale maps', () => {

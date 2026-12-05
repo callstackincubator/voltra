@@ -89,12 +89,12 @@ function parameterShape(parameter: AppIntentParameter) {
 /**
  * Widgets share an intent or entity by naming it the same, and the Swift generator emits each name
  * once, from the first widget that uses it (`claimSwiftType`). So a name has to mean one type: a
- * shared intent the same parameters, a shared entity the same parameter name, and no name two kinds
- * of type.
+ * shared intent the same parameters, and no name two kinds of type. A shared entity's choices are
+ * stored under its name, so it needs nothing more.
  */
 function validateSharedSwiftTypeNames(widgets: IOSWidgetConfig[]): void {
   const intents = new Map<string, { widgetId: string; shape: string }>()
-  const entities = new Map<string, { widgetId: string; parameter: string }>()
+  const entities = new Set<string>()
 
   for (const widget of widgets) {
     const { intentName, parameters = [] } = widget.appIntent ?? {}
@@ -118,30 +118,14 @@ function validateSharedSwiftTypeNames(widgets: IOSWidgetConfig[]): void {
       }
     }
 
-    const widgetEntities = new Set<string>()
-    for (const parameter of parameters) {
-      const { entityName } = parameter
-      if (entityName === undefined) {
-        continue
-      }
-      if (widgetEntities.has(entityName)) {
-        throw new Error(`Widget '${widget.id}': two appIntent parameters use entityName '${entityName}'`)
-      }
-      widgetEntities.add(entityName)
-
-      const first = entities.get(entityName)
-      if (first && first.parameter !== parameter.name) {
-        throw new Error(
-          `Widgets '${first.widgetId}' and '${widget.id}' share entityName '${entityName}', so the parameter must have the same name, but they name it '${first.parameter}' and '${parameter.name}'`
-        )
-      }
-      if (!first) {
-        entities.set(entityName, { widgetId: widget.id, parameter: parameter.name })
+    for (const { entityName } of parameters) {
+      if (entityName !== undefined) {
+        entities.add(entityName)
       }
     }
   }
 
-  for (const entityName of entities.keys()) {
+  for (const entityName of entities) {
     const query = `${entityName}Query`
     if (intents.has(entityName) || intents.has(query) || entities.has(query)) {
       throw new Error(

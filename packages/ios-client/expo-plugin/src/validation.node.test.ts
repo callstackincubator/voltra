@@ -269,17 +269,10 @@ describe('validateIOSConfigPluginProps', () => {
       )
     })
 
-    it('rejects an entity name used twice in one widget', () => {
-      const appIntent = { parameters: [masjid, { ...masjid, name: 'second' }] }
-      expect(validate(widget('a', appIntent))).toThrow(
-        "Widget 'a': two appIntent parameters use entityName 'FollowedMasjid'"
-      )
-    })
-
-    it('rejects a shared entity name on parameters with different names', () => {
+    it('accepts an entity shared by parameters with different names, since its choices are stored by entity name', () => {
       expect(
         validate(widget('a', { parameters: [masjid] }), widget('b', { parameters: [{ ...masjid, name: 'mosque' }] }))
-      ).toThrow("share entityName 'FollowedMasjid', so the parameter must have the same name")
+      ).not.toThrow()
     })
 
     it('rejects an intent name that is also an entity name or an entity query', () => {
