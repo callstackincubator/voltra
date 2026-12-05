@@ -73,7 +73,13 @@ class VoltraWidgetConfigurationScreenTest {
 
         assertEquals(
             listOf(
-                ConfigurationRow.Choices("team", "Team", "blue", listOf("red" to "Red Lions", "blue" to "Blue Hawks")),
+                ConfigurationRow.Choices(
+                    "team",
+                    "Team",
+                    "blue",
+                    listOf("red" to "Red Lions", "blue" to "Blue Hawks"),
+                    dynamic = true,
+                ),
                 // A missing option title falls back to the value.
                 ConfigurationRow.Choices(
                     "units",
@@ -101,7 +107,7 @@ class VoltraWidgetConfigurationScreenTest {
                 string = { null },
             )
 
-        assertEquals(listOf(ConfigurationRow.Choices("team", "team", "", emptyList())), rows)
+        assertEquals(listOf(ConfigurationRow.Choices("team", "team", "", emptyList(), dynamic = true)), rows)
     }
 
     @Test
@@ -117,6 +123,14 @@ class VoltraWidgetConfigurationScreenTest {
             mapOf("team" to "red"),
             changedValues(rows, mapOf("team" to "red", "nickname" to "Ace", "city" to "")),
         )
+    }
+
+    @Test
+    fun alwaysSavesADynamicPickEvenWhenItEqualsTheFallbackShown() {
+        // store.get shows "a", the first choice, as the fallback for a placement with no valid pick.
+        val rows = listOf(ConfigurationRow.Choices("team", "Team", "a", listOf("a" to "A", "b" to "B"), dynamic = true))
+
+        assertEquals(mapOf("team" to "a"), changedValues(rows, mapOf("team" to "a")))
     }
 
     @Test

@@ -99,6 +99,12 @@ the choice that was already picked, is not written. Under ADR 0006 an instance
 value hides later widget-type values for that placement, so saving one the user
 did not change would pin a value they never chose.
 
+A `dynamicOptions` pick is always written, even when it equals the value shown.
+That value may be ADR 0014's first-choice fallback for a placement with no valid
+pick, which follows the app's list: without the write, a reordered list would
+switch the widget to the new first choice, and a removed pick still stored in
+the instance layer would come back if the app added it again.
+
 The activity always returns `RESULT_OK` with the `appWidgetId`, so no way out
 can make a launcher drop the widget.
 

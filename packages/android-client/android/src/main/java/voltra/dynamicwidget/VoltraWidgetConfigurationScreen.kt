@@ -24,12 +24,16 @@ internal sealed class ConfigurationRow {
     abstract val title: String
     abstract val value: String
 
-    /** Pick one of [choices], each a (value, label) pair. Empty for `dynamicOptions` not set yet. */
+    /**
+     * Pick one of [choices], each a (value, label) pair. Empty for `dynamicOptions` not set yet.
+     * [dynamic] marks a `dynamicOptions` row, whose [value] may be the first-choice fallback (ADR 0014).
+     */
     data class Choices(
         override val name: String,
         override val title: String,
         override val value: String,
         val choices: List<Pair<String, String>>,
+        val dynamic: Boolean = false,
     ) : ConfigurationRow()
 
     /** Free text. */
@@ -113,7 +117,13 @@ internal fun configurationRows(
         val value = values[parameter.name].orEmpty()
         when {
             parameter.dynamicOptions -> {
-                ConfigurationRow.Choices(parameter.name, title, value, storedOptions[parameter.name].orEmpty())
+                ConfigurationRow.Choices(
+                    parameter.name,
+                    title,
+                    value,
+                    storedOptions[parameter.name].orEmpty(),
+                    dynamic = true,
+                )
             }
 
             parameter.options != null -> {
@@ -137,11 +147,16 @@ internal fun configurationRows(
 /**
  * The [edits] worth saving: only values that differ from what [rows] showed. Saving an unchanged
  * value would still make it an instance value that hides later widget-type values (ADR 0006).
+ * A `dynamicOptions` pick is always saved: the value shown may be the first-choice fallback, which
+ * follows the app's list instead of staying on what the user picked (ADR 0014).
  */
 internal fun changedValues(
     rows: List<ConfigurationRow>,
     edits: Map<String, String>,
 ): Map<String, String> {
-    val shown = rows.associate { it.name to it.value }
-    return edits.filter { (name, value) -> shown[name] != value }
+    val byName = rows.associateBy { it.name }
+    return edits.filter { (name, value) ->
+        val row = byName[name]
+        (row is ConfigurationRow.Choices && row.dynamic) || row?.value != value
+    }
 }
