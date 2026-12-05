@@ -324,6 +324,8 @@ describe('generateWidgetBundleSwift — AppIntent configuration', () => {
     expect(count('typealias Intent = SelectMasjidConfigurationAppIntent')).toBe(2)
     expect(swift).toMatch(/@Parameter\(title: "Masjid"\)\s*var masjid: FollowedMasjid\?/)
     expect(swift).toContain('(configuration.masjid?.id ?? FollowedMasjidQuery().fallbackValue())')
+    expect(swift).toContain('VoltraWidgetDefaults.entityParameterOptions(entityName: "FollowedMasjid")')
+    expect(swift).not.toContain('VoltraWidgetDefaults.widgetParameterOptions(')
     expect(swift).not.toContain('VoltraWidget_prayer_times_Intent')
     expect(swift).not.toContain('_masjid_Choice')
   })
@@ -338,6 +340,7 @@ describe('generateWidgetBundleSwift — AppIntent configuration', () => {
     for (const id of ['first', 'second']) {
       expect(swift).toContain(`struct VoltraWidget_${id}_Intent: WidgetConfigurationIntent {`)
       expect(swift).toContain(`struct VoltraWidget_${id}_masjid_Choice: AppEntity {`)
+      expect(swift).toContain(`VoltraWidgetDefaults.widgetParameterOptions(widgetId: "${id}", parameter: "masjid")`)
     }
   })
 
