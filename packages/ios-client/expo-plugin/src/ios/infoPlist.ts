@@ -59,6 +59,15 @@ export const configureInfoPlist: ConfigPlugin<ConfigureInfoPlistProps> = (config
       delete mod.modResults.Voltra_DynamicWidgetParameters
     }
 
+    // Parameters that name their entity store their choices once for it, and every widget that
+    // declares the entity shows them.
+    const parameterEntities = dynamicWidgetParameterEntities(props.widgets)
+    if (parameterEntities) {
+      mod.modResults.Voltra_DynamicWidgetParameterEntities = parameterEntities
+    } else {
+      delete mod.modResults.Voltra_DynamicWidgetParameterEntities
+    }
+
     // Configure server update URLs and intervals for widgets
     if (props.widgets && props.widgets.length > 0) {
       const serverUrls: Record<string, string> = {}
@@ -113,4 +122,19 @@ export function dynamicWidgetParameterNames(
       (widget.appIntent?.parameters ?? []).filter((p) => p.dynamicOptions === true).map((p) => p.name),
     ])
   )
+}
+
+/** `{ widgetId: { parameter: entityName } }` for `dynamicOptions` parameters with an `entityName`, or undefined. */
+export function dynamicWidgetParameterEntities(
+  widgets: IOSWidgetConfig[] | undefined
+): Record<string, Record<string, string>> | undefined {
+  const entities: Record<string, Record<string, string>> = {}
+  for (const widget of widgets ?? []) {
+    for (const { name, dynamicOptions, entityName } of widget.appIntent?.parameters ?? []) {
+      if (widget.entry !== undefined && dynamicOptions === true && entityName !== undefined) {
+        entities[widget.id] = { ...entities[widget.id], [name]: entityName }
+      }
+    }
+  }
+  return Object.keys(entities).length > 0 ? entities : undefined
 }

@@ -5,6 +5,11 @@ import { validateWidgetLabel } from './validation'
 /** Swift property / Kotlin-safe identifier, also the key under `env.configuration`. */
 const PARAMETER_NAME_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/
 
+// The Swift compiler rejects keywords and names that clash with the types the generated Swift uses;
+// names starting with `Voltra` are Voltra's own generated and runtime types.
+const SWIFT_TYPE_NAME_RULE =
+  "must start with a letter or underscore, contain only letters, digits and underscores, and not start with 'Voltra'"
+
 /**
  * A string the operating system shows while the user configures a widget (ADR 0009 §6): a
  * parameter title or an option label. `key` is the same on both platforms, apart from the
@@ -94,6 +99,10 @@ export function validateWidgetConfigurationCopy(
   if (typeof appIntent !== 'object' || appIntent === null || !Array.isArray((appIntent as any).parameters)) {
     throw new Error(`Widget '${widgetId}': appIntent.parameters must be an array`)
   }
+  const { intentName } = appIntent as Record<string, unknown>
+  if (intentName !== undefined && !isSwiftTypeName(intentName)) {
+    throw new Error(`Widget '${widgetId}': appIntent.intentName ${SWIFT_TYPE_NAME_RULE}`)
+  }
 
   const names = new Set<string>()
   for (const [index, parameter] of (appIntent as { parameters: unknown[] }).parameters.entries()) {
@@ -107,6 +116,7 @@ export function validateWidgetConfigurationCopy(
       default: defaultValue,
       options: parameterOptions,
       dynamicOptions,
+      entityName,
     } = parameter as Record<string, unknown>
 
     if (typeof name !== 'string' || !name) {
@@ -136,6 +146,11 @@ export function validateWidgetConfigurationCopy(
 
     if (dynamicOptions !== undefined && typeof dynamicOptions !== 'boolean') {
       throw new Error(`Widget '${widgetId}': appIntent parameter '${name}' dynamicOptions must be a boolean`)
+    }
+    if (entityName !== undefined && (dynamicOptions !== true || !isSwiftTypeName(entityName))) {
+      throw new Error(
+        `Widget '${widgetId}': appIntent parameter '${name}' entityName needs dynamicOptions, and ${SWIFT_TYPE_NAME_RULE}`
+      )
     }
     if (dynamicOptions === true) {
       // The app supplies the choices at runtime with setWidgetParameterOptions, and the first one is
@@ -176,4 +191,8 @@ export function validateWidgetConfigurationCopy(
       )
     }
   }
+}
+
+function isSwiftTypeName(value: unknown): value is string {
+  return typeof value === 'string' && PARAMETER_NAME_PATTERN.test(value) && !value.startsWith('Voltra')
 }

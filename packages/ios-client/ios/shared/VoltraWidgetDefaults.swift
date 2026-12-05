@@ -61,6 +61,13 @@ public enum VoltraWidgetDefaults {
     return storedParameterOptions(widgetId: widgetId, in: defaults)[parameter] ?? []
   }
 
+  /// The choices the app last set for a named entity, shared by every widget that declares it.
+  public static func entityParameterOptions(entityName: String) -> [WidgetParameterOption] {
+    guard let json = try? resolvedDefaults().string(forKey: VoltraStorageKeys.entityParameterOptions(entityName))
+    else { return [] }
+    return (try? JSONDecoder().decode([WidgetParameterOption].self, from: Data(json.utf8))) ?? []
+  }
+
   // MARK: - Write
 
   public static func setWidgetJson(_ json: String, for widgetId: String, deepLinkUrl: String?) throws {
@@ -132,6 +139,13 @@ public enum VoltraWidgetDefaults {
 
   private static let parameterOptionsLock = NSLock()
 
+  public static func setEntityParameterOptions(_ options: [WidgetParameterOption], entityName: String) throws {
+    let defaults = try resolvedDefaults()
+    let data = try JSONEncoder().encode(options)
+    defaults.set(String(decoding: data, as: UTF8.self), forKey: VoltraStorageKeys.entityParameterOptions(entityName))
+    defaults.synchronize()
+  }
+
   // MARK: - Remove
 
   /// Removes all persisted data (json, deepLinkUrl, timeline, Dynamic Widget props) for a single widget.
@@ -173,7 +187,9 @@ public enum VoltraWidgetDefaults {
     defaults.synchronize()
   }
 
-  /// Removes the app's `dynamicOptions` choices for one widget, or for every widget with nil.
+  /// Removes the app's `dynamicOptions` choices for one widget, or for every widget and named entity
+  /// with nil. A named entity's choices stay when one widget is cleared, since the other widgets
+  /// that declare it still show them.
   /// Called by `clearWidget` / `clearAllWidgets` only: the choices are the user's, so they go on
   /// logout, but the orphan cleanup must keep them for a widget that has not been placed yet.
   public static func removeParameterOptions(for widgetId: String?) {
@@ -184,6 +200,13 @@ public enum VoltraWidgetDefaults {
     defer { parameterOptionsLock.unlock() }
     for id in widgetIds {
       defaults.removeObject(forKey: VoltraStorageKeys.widgetParameterOptions(id))
+    }
+    if widgetId == nil {
+      let parameterEntities = Bundle.main.object(forInfoDictionaryKey: VoltraStorageKeys.dynamicWidgetParameterEntities)
+        as? [String: [String: String]] ?? [:]
+      for entityName in Set(parameterEntities.values.flatMap(\.values)) {
+        defaults.removeObject(forKey: VoltraStorageKeys.entityParameterOptions(entityName))
+      }
     }
     defaults.synchronize()
   }
