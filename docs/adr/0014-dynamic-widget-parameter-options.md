@@ -96,7 +96,7 @@ On Android a placement's value is written with
 has to decide which parameters it covers (static and dynamic alike, as the
 iOS sheet does), which widgets get it, and what happens below Android 12,
 where `widgetFeatures` is ignored and the screen would open on every
-placement.
+placement. _Update: decided in ADR 0015._
 
 ## Consequences
 
