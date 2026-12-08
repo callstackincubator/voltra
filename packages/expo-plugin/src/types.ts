@@ -77,14 +77,12 @@ export interface WidgetConfigurationParameter {
   default?: string
   options?: WidgetConfigurationOption[]
   dynamicOptions?: boolean
-  /** Swift type name of the generated `AppEntity` for a `dynamicOptions` parameter. */
-  entityName?: string
 }
 
 /** The widget fields that carry configuration-sheet copy. */
 export interface WidgetConfigurationCopySource {
   id: string
-  appIntent?: { intentName?: string; parameters: WidgetConfigurationParameter[] }
+  appIntent?: { parameters: WidgetConfigurationParameter[] }
 }
 
 /**

@@ -259,6 +259,50 @@ describe('validateIOSConfigPluginProps', () => {
       ).toThrow(error)
     })
 
+    it('rejects widgets that share an intent with a different title or default', () => {
+      const shared = (parameters: unknown[]) => ({ intentName: 'SelectCityIntent', parameters })
+      const city = { name: 'city', title: 'City', default: 'Warsaw' }
+      const error = /share appIntent.intentName 'SelectCityIntent', so they must declare the same parameters/
+
+      expect(validate(widget('a', shared([city])), widget('b', shared([{ ...city, title: 'Town' }])))).toThrow(error)
+      expect(validate(widget('a', shared([city])), widget('b', shared([{ ...city, default: 'Krakow' }])))).toThrow(
+        error
+      )
+    })
+
+    it('accepts intent and entity names that are Swift type names, and leaves other clashes to the compiler', () => {
+      expect(
+        validate(widget('a', { intentName: 'SelectMasjidConfigurationAppIntent', parameters: [masjid] }))
+      ).not.toThrow()
+      expect(
+        validate(widget('a', { intentName: 'View', parameters: [{ ...masjid, entityName: 'Color' }] }))
+      ).not.toThrow()
+    })
+
+    it("rejects intent and entity names that aren't Swift identifiers or start with 'Voltra'", () => {
+      const rule =
+        "must start with a letter or underscore, contain only letters, digits and underscores, and not start with 'Voltra'"
+
+      expect(validate(widget('a', { intentName: 'Select Masjid', parameters: [masjid] }))).toThrow(
+        `appIntent.intentName ${rule}`
+      )
+      expect(validate(widget('a', { intentName: 'VoltraWidget_a_Intent', parameters: [masjid] }))).toThrow(
+        `appIntent.intentName ${rule}`
+      )
+      expect(validate(widget('a', { parameters: [{ ...masjid, entityName: '1Masjid' }] }))).toThrow(
+        `appIntent parameter 'masjid' entityName ${rule}`
+      )
+      expect(validate(widget('a', { parameters: [{ ...masjid, entityName: 'VoltraClientWidgetEntry' }] }))).toThrow(
+        `appIntent parameter 'masjid' entityName ${rule}`
+      )
+    })
+
+    it('rejects an entity name without dynamicOptions', () => {
+      expect(
+        validate(widget('a', { parameters: [{ name: 'masjid', title: 'Masjid', entityName: 'FollowedMasjid' }] }))
+      ).toThrow("appIntent parameter 'masjid' entityName needs dynamicOptions")
+    })
+
     it('rejects a dynamicOptions parameter without entityName in a shared intent', () => {
       const appIntent = {
         intentName: 'SelectMasjidIntent',

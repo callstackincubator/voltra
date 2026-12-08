@@ -162,8 +162,6 @@ iOS saves each placed widget's Edit Widget choices under the Swift type names of
 
 `intentName` and `entityName` are supported with Expo Prebuild only. Voltra Apply stops with an error if a widget sets them.
 
-The old entity's `id` type and the extension's module name don't have to match: a widget whose old entity had an `Int` id, in an extension with another module name, kept its choice after updating to the Voltra build.
-
 ## Translate the Edit Widget sheet
 
 iOS draws the Edit Widget sheet itself, so its text comes from `app.json` rather than from your widget code. `title` and `options[].title` accept locale maps, the same way `displayName` does. The sheet header shows the widget's `displayName`, so translate it the same way:

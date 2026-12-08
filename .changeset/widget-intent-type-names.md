@@ -1,6 +1,5 @@
 ---
 '@use-voltra/ios-client': minor
-'@use-voltra/expo-plugin': minor
 'voltra': patch
 ---
 
