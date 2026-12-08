@@ -35,6 +35,13 @@ public enum VoltraStorageKeys {
     "Voltra_Widget_ParameterOptions_\(widgetId)"
   }
 
+  /// Choices the app supplied for a named `entityName`, as a JSON array of `{ "value", "title" }`.
+  /// Every widget that declares the entity reads this one key. Entity names are Swift type names,
+  /// so no two entities share a key.
+  public static func entityParameterOptions(_ entityName: String) -> String {
+    "Voltra_Entity_ParameterOptions_\(entityName)"
+  }
+
   public static func dynamicWidgetPropsV1(_ dynamicWidgetId: String) -> String {
     "Voltra_DynamicWidget_Props_v1_\(dynamicWidgetId)"
   }
@@ -70,6 +77,8 @@ public enum VoltraStorageKeys {
   public static let widgetKinds = "Voltra_WidgetKinds"
   /// `{ widgetId: [parameter] }`: every Dynamic Widget with its `dynamicOptions` parameter names
   public static let dynamicWidgetParameters = "Voltra_DynamicWidgetParameters"
+  /// `{ widgetId: { parameter: entityName } }`: the `dynamicOptions` parameters that name their entity
+  public static let dynamicWidgetParameterEntities = "Voltra_DynamicWidgetParameterEntities"
   public static let enablePushNotifications = "Voltra_EnablePushNotifications"
   public static let widgetServerUrls = "Voltra_WidgetServerUrls"
   public static let widgetServerIntervals = "Voltra_WidgetServerIntervals"

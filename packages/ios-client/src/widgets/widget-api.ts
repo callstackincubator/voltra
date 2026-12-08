@@ -34,6 +34,10 @@ export const reloadWidgets = async (widgetIds?: string[]): Promise<void> => {
  * first option, and with no options it is `""`. The widget reloads once the options are stored.
  * Requires `groupIdentifier`.
  *
+ * When the parameter has an `entityName`, the choices belong to that entity: every widget that
+ * declares the same `entityName` shares them, so setting them through one widget sets them for all,
+ * and all of them reload. `clearWidget` leaves an entity's choices, while `clearAllWidgets` removes them.
+ *
  * Throws if an option's `value` or `title` is not a string, or a `value` is empty or repeated.
  * Rejects with `VOLTRA_WIDGET_NOT_FOUND`, `VOLTRA_WIDGET_KIND_MISMATCH` for a payload-driven widget,
  * or `VOLTRA_WIDGET_PARAMETER_NOT_DECLARED` when the widget declares no such `dynamicOptions` parameter.
@@ -66,6 +70,11 @@ export const setWidgetParameterOptions = async (
 
 export type WidgetParameterOption = { value: string; title: string }
 
+/**
+ * Removes a widget's stored content and the choices set for its `dynamicOptions` parameters, then
+ * reloads it. Choices of a named `entityName` stay, since other widgets may share them; set an empty
+ * list or call `clearAllWidgets` to remove those.
+ */
 export const clearWidget = async (widgetId: string): Promise<void> => {
   if (!assertRunningOnApple()) return Promise.resolve()
 

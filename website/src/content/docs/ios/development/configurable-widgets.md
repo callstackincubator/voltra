@@ -139,6 +139,29 @@ Choice titles come from the app, so they are not translated by Voltra. The param
 
 For a server-driven widget, each placement's choice is sent on its request in `configuration`, so the server can answer each one with its own data. See [Per-instance requests](/ios/development/server-driven-widgets#per-instance-requests).
 
+## Keep choices when moving an existing widget to Voltra
+
+iOS saves each placed widget's Edit Widget choices under the Swift type names of its `WidgetConfigurationIntent` and of the `AppEntity` values in it. Voltra generates its own names, `VoltraWidget_<id>_Intent` and `VoltraWidget_<id>_<name>_Choice`, so a widget you move from hand-written WidgetKit code to Voltra loses every choice users made, and each placement shows its default. Keep the widget's `kind` and extension first (see [Keeping the kind of an existing widget](/ios/api/plugin-configuration#keeping-the-kind-of-an-existing-widget)), then name the types after the old ones:
+
+```json
+"appIntent": {
+  "intentName": "SelectMasjidConfigurationAppIntent",
+  "parameters": [
+    { "name": "masjid", "title": "Masjid", "dynamicOptions": true, "entityName": "FollowedMasjid" }
+  ]
+}
+```
+
+- `intentName` names the intent. `entityName` names a `dynamicOptions` parameter's entity, and its query becomes `<entityName>Query`.
+- Widgets that used one intent can share it again: widgets with the same `intentName` use one intent, generated once. They must declare the same parameters, and each `dynamicOptions` parameter in it needs an `entityName`.
+- Widgets with the same `entityName` use one entity, generated once, and share its choices. Calling `setWidgetParameterOptions` on any of them sets the choices for all of them and reloads them all, so call it once.
+- `clearWidget` on one of those widgets leaves the entity's choices in place, since the other widgets still list them. `clearAllWidgets` removes them, and so does setting an empty list.
+- The parameter `name` must match the old intent's property name too.
+- A static `options` parameter's `AppEnum` is always named `VoltraWidget_<id>_<name>_Option`, and its name can't be set. Only the intent and `dynamicOptions` entities keep the old names, so a static picker's choice is not kept.
+- A name must be a Swift identifier that doesn't start with `Voltra`, and one name can't be used for two kinds of type. Expo Prebuild stops with an error if a name breaks these rules or widgets that share an intent declare different parameters. A name the Swift compiler rejects, such as a keyword or a type the generated Swift uses (`String`, `View`), fails the widget extension's build.
+
+`intentName` and `entityName` are supported with Expo Prebuild only. Voltra Apply stops with an error if a widget sets them.
+
 ## Translate the Edit Widget sheet
 
 iOS draws the Edit Widget sheet itself, so its text comes from `app.json` rather than from your widget code. `title` and `options[].title` accept locale maps, the same way `displayName` does. The sheet header shows the widget's `displayName`, so translate it the same way:

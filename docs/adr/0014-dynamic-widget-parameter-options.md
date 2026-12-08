@@ -80,10 +80,23 @@ names, but the widget id cannot contain `.`, so the prefix
 `voltra.options.<widgetId>.` belongs to one widget and keys cannot collide
 across widgets.
 
+A parameter that sets `entityName` (iOS only, to keep the choices of a widget the
+app shipped before Voltra) stores its choices once for the entity instead, in
+`Voltra_Entity_ParameterOptions_<entityName>` as a JSON array. Every widget
+that declares the entity shares that list: it is the one generated `AppEntity`,
+so its query can only read one list, and storing it by entity name means the
+app sets it through any of those widgets, and `setWidgetParameterOptions`
+reloads all of them. An Info.plist key `Voltra_DynamicWidgetParameterEntities`
+(`{ widgetId: { parameter: entityName } }`) tells the native side which
+parameters name an entity and which widgets share it. Entity names are Swift
+type names, so no two share a key.
+
 The choices belong to the user, so `clearWidget` and `clearAllWidgets` (and
-`clearAndroidWidget` and `clearAllAndroidWidgets`) remove them. The orphan
-cleanup that runs for unplaced widgets does not, since the app may set choices
-before the first placement.
+`clearAndroidWidget` and `clearAllAndroidWidgets`) remove them. `clearWidget`
+leaves a named entity's choices, since the other widgets that declare it still
+list them; `clearAllWidgets` removes them, and so does setting an empty list.
+The orphan cleanup that runs for unplaced widgets does not, since the app may
+set choices before the first placement.
 
 ### Picking a value per placement
 
