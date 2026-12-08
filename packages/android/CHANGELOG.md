@@ -1,5 +1,11 @@
 # @use-voltra/android
 
+## 2.8.0
+
+### Patch Changes
+
+- @use-voltra/core@2.8.0
+
 ## 2.7.1
 
 ### Patch Changes

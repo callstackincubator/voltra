@@ -1,5 +1,20 @@
 # @use-voltra/android-client
 
+## 2.8.0
+
+### Minor Changes
+
+- 364f925: Any Dynamic Widget on Android, server-driven or not, can export `timeline(props)` from its entry to redraw at known times between props updates, using one inexact `AlarmManager.RTC` alarm per placement, so a schedule changes within 10 minutes of each time instead of waiting for the next props update. The alarm is scheduled from the props whether or not the render succeeds, and a widget without the export costs nothing extra.
+- fe98621: An Android Dynamic Widget can set `configurationScreen: true` to let users change a placement's `appIntent` values from the launcher's Reconfigure action on Android 12 and newer. The screen lists every parameter (fixed `options`, `dynamicOptions` choices from `setWidgetParameterOptions`, and free text) and saves the changes as that placement's own values, like `setWidgetInstanceConfiguration`. Adding the widget does not open it, and below Android 12 nothing changes. Voltra Apply stops with an error if a widget sets it.
+- dae6f07: Let an Android Dynamic Widget parameter take its choices from the app at runtime with `setWidgetParameterOptions` (`dynamicOptions: true`). As on iOS, a placement with no value, or a value no longer offered, uses the first choice, and a parameter with no choices is `""`. `setWidgetParameterOptions` rejects payload-driven widgets, unknown widgets, parameters not declared with `dynamicOptions`, and empty or duplicate values, and `clearAndroidWidget` and `clearAllAndroidWidgets` also remove the stored choices.
+
+### Patch Changes
+
+- Updated dependencies [aa001c6]
+  - @use-voltra/expo-plugin@2.8.0
+  - @use-voltra/android@2.8.0
+  - @use-voltra/compiler@2.8.0
+
 ## 2.7.1
 
 ### Patch Changes

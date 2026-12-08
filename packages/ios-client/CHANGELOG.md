@@ -1,5 +1,21 @@
 # @use-voltra/ios-client
 
+## 2.8.0
+
+### Minor Changes
+
+- f36be62: Dynamic Widgets on iOS can export `timeline(props)` from their entry to be drawn again at known times between reloads and fetches, so a schedule changes on time instead of at the next reload. It works with or without a `serverUpdate`. The export returns `Date`s or epoch milliseconds; anything other than an array of Dates or epoch milliseconds throws and is logged. A widget without the export costs nothing extra.
+- aa001c6: Let an Edit Widget parameter pick from choices the app sets at runtime with `setWidgetParameterOptions` (`dynamicOptions: true`). A placement whose choice is no longer listed falls back to the first choice, and with no choices the parameter is `""`. Each placement's choice is part of its server request `configuration`, so server-driven widgets fetch per choice. `setWidgetParameterOptions` rejects empty or duplicate values, an unknown widget (`VOLTRA_WIDGET_NOT_FOUND`), a payload-driven widget (`VOLTRA_WIDGET_KIND_MISMATCH`) and a parameter not declared with `dynamicOptions` (`VOLTRA_WIDGET_PARAMETER_NOT_DECLARED`), and `clearWidget` and `clearAllWidgets` also remove the stored choices. `dynamicOptions` works with Expo prebuild only; `voltra apply` stops with an error instead of dropping it.
+- 6bbc4e3: Let a configurable widget name its generated intent (`appIntent.intentName`) and a `dynamicOptions` entity (`entityName`), so moving an existing widget to Voltra keeps the Edit Widget choices people made. Widgets that share the names share one generated type, and a shared entity's choices are stored once under its name, so `setWidgetParameterOptions` on any of those widgets sets and reloads them all. Prebuild rejects names that aren't Swift identifiers, names starting with `Voltra`, one name used for two kinds of type, and widgets sharing an intent with different parameters. Both options work with Expo prebuild only; `voltra apply` stops with an error instead of dropping them.
+
+### Patch Changes
+
+- b68abab: Server-driven Dynamic Widgets on iOS devices now record a successful fetch as `fresh` with a `fetchedAt`, and store its ETag. Before, on devices where `UserDefaults.synchronize()` returned false, every fetch was reported as a `render` error even though the new props were saved and shown.
+- Updated dependencies [aa001c6]
+  - @use-voltra/expo-plugin@2.8.0
+  - @use-voltra/compiler@2.8.0
+  - @use-voltra/ios@2.8.0
+
 ## 2.7.1
 
 ### Patch Changes
