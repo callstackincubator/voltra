@@ -66,7 +66,11 @@ public class VoltraModuleImpl {
     return eventSubscription
   }
 
-  public init() {
+  /// The URL React Native loaded the JS bundle from, read when the dev-server URL is relayed.
+  private let bundleURLProvider: () -> URL?
+
+  public init(bundleURLProvider: @escaping () -> URL?) {
+    self.bundleURLProvider = bundleURLProvider
     // Clean up data for widgets that are no longer installed
     VoltraWidgetService.cleanupOrphanedData()
     #if DEBUG
@@ -75,13 +79,16 @@ public class VoltraModuleImpl {
   }
 
   #if DEBUG
-    /// Resolve the Metro dev-server base URL via React Native's own provider and relay it to the
-    /// widget extension through the app group. The extension is React-free (can't call
-    /// RCTBundleURLProvider itself), so the app resolves it and the extension reads it — fixing the
-    /// case where Metro isn't on localhost:8081 (custom port, LAN dev server, physical device).
+    /// Relay the Metro dev-server base URL to the widget extension through the app group. The
+    /// extension is React-free, so the app resolves it and the extension reads it — fixing the case
+    /// where Metro isn't on localhost:8081 (custom port, LAN dev server, physical device).
+    /// The loaded bundle's URL comes first: RCTBundleURLProvider only guesses, from
+    /// `RCT_METRO_PORT`, which prebuilt React Native core fixes at 8081, so it misses a dev client
+    /// that loaded from another port and picks up whatever other Metro runs on 8081.
     private func syncDevServerURL() {
       guard
-        let url = RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index"),
+        let url = bundleURLProvider()
+        ?? RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index"),
         let scheme = url.scheme,
         let host = url.host
       else { return }

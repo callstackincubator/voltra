@@ -42,8 +42,8 @@ public enum VoltraErrors: Error, CustomNSError {
 @objc public final class VoltraModule: NSObject {
   private let impl: VoltraModuleImpl
 
-  @objc override public init() {
-    impl = VoltraModuleImpl()
+  @objc public init(bundleURLProvider: @escaping () -> URL?) {
+    impl = VoltraModuleImpl(bundleURLProvider: bundleURLProvider)
     super.init()
   }
 

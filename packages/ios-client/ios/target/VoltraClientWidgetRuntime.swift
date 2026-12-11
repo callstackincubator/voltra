@@ -247,8 +247,8 @@ public enum VoltraClientWidgetBundleSource {
     // Dev mode = always-refetch. URLSession default cache policy is fine —
     // Metro's bundle responses are not cacheable, so each request hits the server.
     //
-    // The base URL is relayed from the app via the app group (the app resolves it with
-    // RCTBundleURLProvider; this extension is React-free). Falls back to localhost:8081 when the
+    // The base URL is relayed from the app via the app group (the app takes it from the URL it
+    // loaded its bundle from; this extension is React-free). Falls back to localhost:8081 when the
     // app hasn't written it yet (e.g. first render before the host app has run).
     let base = VoltraWidgetDefaults.devServerURL() ?? "http://localhost:8081"
     let urlString = "\(base)/voltra/widgets/\(widgetId).bundle?platform=ios&dev=true"
