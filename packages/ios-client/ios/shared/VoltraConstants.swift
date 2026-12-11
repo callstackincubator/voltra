@@ -56,7 +56,8 @@ public enum VoltraStorageKeys {
   public static let widgetKindPrefix = "Voltra_Widget_"
 
   /// Metro dev-server base URL, relayed app → widget extension (DEBUG only). The extension is
-  /// React-free, so it can't resolve the URL itself; the app writes it via RCTBundleURLProvider.
+  /// React-free, so it can't resolve the URL itself; the app writes the URL it loaded its JS
+  /// bundle from, falling back to RCTBundleURLProvider.
   public static let devServerURL = "Voltra_DevServerURL"
 
   /// BCP-47 tag the app chose with `setDynamicWidgetLocale`, surfaced to widgets as

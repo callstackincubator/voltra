@@ -69,7 +69,7 @@ public class VoltraModuleImpl {
   /// The URL React Native loaded the JS bundle from, read when the dev-server URL is relayed.
   private let bundleURLProvider: () -> URL?
 
-  public init(bundleURLProvider: @escaping () -> URL? = { nil }) {
+  public init(bundleURLProvider: @escaping () -> URL?) {
     self.bundleURLProvider = bundleURLProvider
     // Clean up data for widgets that are no longer installed
     VoltraWidgetService.cleanupOrphanedData()
@@ -88,7 +88,7 @@ public class VoltraModuleImpl {
     private func syncDevServerURL() {
       guard
         let url = bundleURLProvider()
-          ?? RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index"),
+        ?? RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index"),
         let scheme = url.scheme,
         let host = url.host
       else { return }
