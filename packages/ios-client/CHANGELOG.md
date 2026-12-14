@@ -1,5 +1,13 @@
 # @use-voltra/ios-client
 
+## 2.8.1
+
+### Patch Changes
+
+- @use-voltra/compiler@2.8.1
+- @use-voltra/expo-plugin@2.8.1
+- @use-voltra/ios@2.8.1
+
 ## 2.8.0
 
 ### Minor Changes
