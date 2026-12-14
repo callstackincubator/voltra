@@ -1,19 +1,28 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { describe, test } from 'node:test'
 
 import { __test__ } from './generated.ts'
 
 import type { DetectedIOSWidget } from './generated.ts'
 
+// The module the widget extension can link is the one the VoltraWidget pod compiles to.
+const widgetPodspec = fs.readFileSync(
+  new URL('../../../../ios-client/ios/VoltraWidget.podspec', import.meta.url),
+  'utf8'
+)
+const widgetModuleName = /s\.module_name\s*=\s*'([^']+)'/.exec(widgetPodspec)?.[1]
+assert.ok(widgetModuleName, 'VoltraWidget.podspec has no module_name')
+
 describe('generateWidgetBundleSwift', () => {
-  test('imports the compiled VoltraRuntime module, not the VoltraWidget pod name', () => {
+  test('imports the widget pod module, not the app-side VoltraRuntime', () => {
     const swift = __test__.generateWidgetBundleSwift([])
 
-    assert.ok(swift.includes('import VoltraRuntime'))
-    assert.ok(!swift.includes('import VoltraWidget'))
+    assert.ok(swift.includes(`import ${widgetModuleName}`))
+    assert.ok(!swift.includes('import VoltraRuntime'))
   })
 
-  test('imports VoltraRuntime when widgets are configured too', () => {
+  test('imports the widget pod module when widgets are configured too', () => {
     const widget: DetectedIOSWidget = {
       id: 'weather',
       displayName: 'Weather',
@@ -24,8 +33,8 @@ describe('generateWidgetBundleSwift', () => {
 
     const swift = __test__.generateWidgetBundleSwift([widget])
 
-    assert.ok(swift.includes('import VoltraRuntime'))
-    assert.ok(!swift.includes('import VoltraWidget'))
+    assert.ok(swift.includes(`import ${widgetModuleName}`))
+    assert.ok(!swift.includes('import VoltraRuntime'))
   })
 
   test('defaults the WidgetKit kind to the prefixed widget id', () => {

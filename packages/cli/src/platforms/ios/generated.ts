@@ -763,7 +763,7 @@ function generateWidgetBundleSwift(widgets: DetectedIOSWidget[]): string {
     appIntentWidgets.length > 0 ? 'import AppIntents' : undefined,
     'import SwiftUI',
     'import WidgetKit',
-    'import VoltraRuntime',
+    'import VoltraWidgetRuntime',
   ]
     .filter((value): value is string => value !== undefined)
     .join('\n')
