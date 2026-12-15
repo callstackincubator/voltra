@@ -105,40 +105,68 @@ describe('appIntent without an entry', () => {
 })
 
 describe('appIntent dynamicOptions', () => {
-  // Not in the CLI's config types: Voltra Apply does not generate it.
-  const parameters = [{ name: 'team', title: 'Team', dynamicOptions: true }] as unknown as [
-    { name: string; title: string }
-  ]
-
-  function isDynamicOptionsError(error: unknown) {
-    return (
-      error instanceof VoltraConfigNormalizationError &&
-      /appIntent\.parameters\[0\]\.dynamicOptions is supported with Expo prebuild only/.test(error.message)
-    )
-  }
-
-  test('rejects dynamicOptions on ios', () => {
-    assert.throws(
-      () => normalizeWidgets([{ ...weather, entry: './widgets/weather.tsx', appIntent: { parameters } }]),
-      isDynamicOptionsError
-    )
-  })
-
-  test('rejects dynamicOptions on android', () => {
-    const scores: AndroidWidgetConfig = {
+  const androidScores = (parameter: object): AndroidWidgetConfig =>
+    ({
       id: 'scores',
       displayName: 'Scores',
       description: 'Team scores',
       targetCellWidth: 2,
       targetCellHeight: 2,
       entry: './widgets/scores.tsx',
-      appIntent: { parameters },
-    }
+      appIntent: { parameters: [parameter] },
+    } as AndroidWidgetConfig)
 
+  const normalizeAndroid = (parameter: object) =>
+    normalizeVoltraConfig({ config: { android: { widgets: [androidScores(parameter)] } }, configDir: process.cwd() })
+
+  const normalizeIOS = (parameter: object) =>
+    normalizeWidgets([
+      { ...weather, entry: './widgets/weather.tsx', appIntent: { parameters: [parameter] } } as IOSWidgetConfig,
+    ])
+
+  function isError(pattern: RegExp) {
+    return (error: unknown) => error instanceof VoltraConfigNormalizationError && pattern.test(error.message)
+  }
+
+  test('passes dynamicOptions through on ios', () => {
+    const config = normalizeIOS({ name: 'team', title: 'Team', dynamicOptions: true })
+
+    assert.deepEqual(config.ios?.widgets[0]?.appIntent?.parameters, [
+      { name: 'team', title: 'Team', default: undefined, dynamicOptions: true },
+    ])
+  })
+
+  test('passes dynamicOptions through on android', () => {
+    const config = normalizeAndroid({ name: 'team', title: 'Team', dynamicOptions: true })
+
+    assert.deepEqual(config.android?.widgets[0]?.appIntent?.parameters, [
+      { name: 'team', title: 'Team', default: undefined, dynamicOptions: true },
+    ])
+  })
+
+  test('leaves dynamicOptions off when it is false or unset', () => {
+    const config = normalizeIOS({ name: 'team', title: 'Team', dynamicOptions: false })
+
+    assert.ok(!('dynamicOptions' in (config.ios?.widgets[0]?.appIntent?.parameters[0] ?? {})))
+  })
+
+  test('rejects a dynamicOptions that is not a boolean', () => {
+    const pattern = /appIntent\.parameters\[0\]\.dynamicOptions must be a boolean/
+    assert.throws(() => normalizeIOS({ name: 'team', title: 'Team', dynamicOptions: 'yes' }), isError(pattern))
+    assert.throws(() => normalizeAndroid({ name: 'team', dynamicOptions: 1 }), isError(pattern))
+  })
+
+  test('rejects dynamicOptions together with options or a default', () => {
+    const pattern = /has dynamicOptions, so it cannot also declare options or a default/
+    const options = [{ value: 'a', title: 'A' }]
+
+    assert.throws(() => normalizeIOS({ name: 'team', title: 'Team', dynamicOptions: true, options }), isError(pattern))
     assert.throws(
-      () => normalizeVoltraConfig({ config: { android: { widgets: [scores] } }, configDir: process.cwd() }),
-      isDynamicOptionsError
+      () => normalizeIOS({ name: 'team', title: 'Team', dynamicOptions: true, default: 'a' }),
+      isError(pattern)
     )
+    assert.throws(() => normalizeAndroid({ name: 'team', dynamicOptions: true, options }), isError(pattern))
+    assert.throws(() => normalizeAndroid({ name: 'team', dynamicOptions: true, default: 'a' }), isError(pattern))
   })
 })
 

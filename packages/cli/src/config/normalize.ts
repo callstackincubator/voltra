@@ -276,8 +276,8 @@ function normalizeWidgetParameterName(value: unknown, context: string): string {
 const IOS_PARAMETER_NAME_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/
 
 /**
- * Voltra Apply does not generate the entity a `dynamicOptions` picker needs, nor use the Swift type
- * names `intentName` and `entityName` set, so stop rather than drop them.
+ * Voltra Apply does not use the Swift type names `intentName` and `entityName` set, so stop rather
+ * than drop them.
  */
 function rejectPrebuildOnlyKeys(value: object, keys: string[], context: string): void {
   for (const key of keys) {
@@ -325,6 +325,28 @@ function normalizeParameterOptions(
   return options
 }
 
+/**
+ * `dynamicOptions: true` hands the choices to the app (`setWidgetParameterOptions`), and the first
+ * one is the default, so it cannot be combined with `options` or `default`. Matches Expo prebuild.
+ */
+function normalizeDynamicOptions(
+  parameter: { default?: unknown; options?: unknown; dynamicOptions?: unknown },
+  context: string
+): boolean {
+  if (parameter.dynamicOptions === undefined) {
+    return false
+  }
+  if (typeof parameter.dynamicOptions !== 'boolean') {
+    throw new VoltraConfigNormalizationError(`${context}.dynamicOptions must be a boolean`)
+  }
+  if (parameter.dynamicOptions && (parameter.options !== undefined || parameter.default !== undefined)) {
+    throw new VoltraConfigNormalizationError(
+      `${context} has dynamicOptions, so it cannot also declare options or a default`
+    )
+  }
+  return parameter.dynamicOptions
+}
+
 function normalizeAndroidAppIntent(
   value: AndroidWidgetAppIntentConfig | undefined,
   context: string
@@ -343,11 +365,11 @@ function normalizeAndroidAppIntent(
   const parameters = value.parameters.map((parameter, index) => {
     const parameterContext = `${context}.parameters[${index}]`
     assertObject(parameter, parameterContext)
-    rejectPrebuildOnlyKeys(parameter, ['dynamicOptions'], parameterContext)
     const name = normalizeWidgetParameterName(parameter.name, `${parameterContext}.name`)
     const title =
       parameter.title === undefined ? undefined : normalizeLabel(parameter.title, `${parameterContext}.title`)
     assertOptionalString(parameter.default, `${parameterContext}.default`)
+    const dynamicOptions = normalizeDynamicOptions(parameter, parameterContext)
     const options = normalizeParameterOptions(parameter.options, parameter.default, parameterContext)
 
     if (seenNames.has(name)) {
@@ -361,6 +383,7 @@ function normalizeAndroidAppIntent(
       title,
       default: parameter.default,
       ...(options ? { options } : {}),
+      ...(dynamicOptions ? { dynamicOptions } : {}),
     }
   })
 
@@ -386,7 +409,7 @@ function normalizeIOSAppIntent(
   const parameters = value.parameters.map((parameter, index) => {
     const parameterContext = `${context}.parameters[${index}]`
     assertObject(parameter, parameterContext)
-    rejectPrebuildOnlyKeys(parameter, ['dynamicOptions', 'entityName'], parameterContext)
+    rejectPrebuildOnlyKeys(parameter, ['entityName'], parameterContext)
     const name = normalizeWidgetParameterName(parameter.name, `${parameterContext}.name`)
     if (!IOS_PARAMETER_NAME_PATTERN.test(name)) {
       throw new VoltraConfigNormalizationError(
@@ -398,6 +421,7 @@ function normalizeIOSAppIntent(
     }
     const title = normalizeLabel(parameter.title, `${parameterContext}.title`)
     assertOptionalString(parameter.default, `${parameterContext}.default`)
+    const dynamicOptions = normalizeDynamicOptions(parameter, parameterContext)
     const options = normalizeParameterOptions(parameter.options, parameter.default, parameterContext)
 
     if (seenNames.has(name)) {
@@ -411,6 +435,7 @@ function normalizeIOSAppIntent(
       title,
       default: parameter.default,
       ...(options ? { options } : {}),
+      ...(dynamicOptions ? { dynamicOptions } : {}),
     }
   })
 

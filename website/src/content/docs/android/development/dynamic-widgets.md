@@ -294,8 +294,6 @@ A placement with no value, or whose value is no longer among the choices, render
 
 `setWidgetParameterOptions` rejects with `VOLTRA_WIDGET_NOT_FOUND` for an unknown widget, `VOLTRA_WIDGET_KIND_MISMATCH` for a payload-driven widget, and `VOLTRA_WIDGET_PARAMETER_NOT_DECLARED` for a parameter the widget does not declare with `dynamicOptions`. It throws for an option without a string `value` and `title`, or a `value` that is empty or listed twice. Nothing is stored unless the call succeeds.
 
-`dynamicOptions` is supported with Expo Prebuild only. Voltra Apply stops with an error if a parameter sets it.
-
 ### Let users configure from the Home Screen
 
 Set `configurationScreen: true` on a widget to let users change a placement's values from the launcher on Android 12 and newer:

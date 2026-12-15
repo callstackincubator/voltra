@@ -21,9 +21,8 @@ sends each placement's merged configuration on its server request
 
 A parameter declares `dynamicOptions: true` in place of `options`. It cannot
 also declare `options` or a `default`: the first choice is the default. Expo
-prebuild validates this in `@use-voltra/expo-plugin`. Voltra Apply does not
-generate what the parameter needs on iOS, so it stops with an error rather
-than dropping it.
+prebuild validates this in `@use-voltra/expo-plugin`, and Voltra Apply
+validates it the same way and generates the same native code.
 
 ### Setting the choices
 

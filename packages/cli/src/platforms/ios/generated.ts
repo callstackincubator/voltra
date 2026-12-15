@@ -898,17 +898,18 @@ function generateClientAppIntentWidgetCode(
   const optionEnums = widget.appIntent.parameters
     .filter(hasParameterOptions)
     .map((parameter) => generateParameterOptionEnum(widget.id, parameter))
+  const optionEntities = widget.appIntent.parameters
+    .filter(hasDynamicOptions)
+    .map((parameter) => generateDynamicOptionEntity(widget.id, parameter))
   const parameterDeclarations = widget.appIntent.parameters
-    .map(
-      (parameter) =>
-        `  @Parameter(title: ${sheetStringLiteral(
-          parameter.title,
-          widgetParameterTitleKey(widget.id, parameter.name)
-        )}, default: ${parameterDefaultExpression(parameter)})\n  var ${parameter.name}: ${parameterSwiftType(
-          widget.id,
-          parameter
-        )}`
-    )
+    .map((parameter) => {
+      const title = sheetStringLiteral(parameter.title, widgetParameterTitleKey(widget.id, parameter.name))
+      const defaultArgument = hasDynamicOptions(parameter) ? '' : `, default: ${parameterDefaultExpression(parameter)}`
+      return `  @Parameter(title: ${title}${defaultArgument})\n  var ${parameter.name}: ${parameterSwiftType(
+        widget.id,
+        parameter
+      )}`
+    })
     .join('\n\n')
   const initializerParameters = widget.appIntent.parameters
     .map((parameter) => `${parameter.name}: ${parameterSwiftType(widget.id, parameter)}`)
@@ -918,10 +919,7 @@ function generateClientAppIntentWidgetCode(
     .join('\n')
   const configuredDictionary = createSwiftDictionaryLiteral(
     widget.appIntent.parameters.map(
-      (parameter) =>
-        `${JSON.stringify(parameter.name)}: configuration.${parameter.name}${
-          hasParameterOptions(parameter) ? '.rawValue' : ''
-        }`
+      (parameter) => `${JSON.stringify(parameter.name)}: ${configuredValueExpression(widget.id, parameter)}`
     )
   )
   const defaultDictionary = createSwiftDictionaryLiteral(
@@ -945,7 +943,7 @@ function generateClientAppIntentWidgetCode(
       ]
 
   return [
-    ...optionEnums.flatMap((optionEnum) => [optionEnum, '']),
+    ...[...optionEnums, ...optionEntities].flatMap((declaration) => [declaration, '']),
     `@available(iOS 17.0, *)`,
     `struct ${intentName}: WidgetConfigurationIntent {`,
     `  static var title: LocalizedStringResource = ${JSON.stringify(intentTitle)}`,
@@ -1022,6 +1020,10 @@ function createSwiftLabelExpression(
 
 /** The raw default, as env.configuration sees it before the user configures anything. */
 function swiftDefaultValue(parameter: IOSWidgetAppIntentParameter): string {
+  // A dynamicOptions placeholder only renders before the app has set any choices.
+  if (hasDynamicOptions(parameter)) {
+    return '""'
+  }
   if (hasParameterOptions(parameter)) {
     return JSON.stringify(parameter.options![defaultOptionIndex(parameter)]!.value)
   }
@@ -1030,6 +1032,29 @@ function swiftDefaultValue(parameter: IOSWidgetAppIntentParameter): string {
 
 function hasParameterOptions(parameter: IOSWidgetAppIntentParameter): boolean {
   return (parameter.options?.length ?? 0) > 0
+}
+
+function hasDynamicOptions(parameter: IOSWidgetAppIntentParameter): boolean {
+  return parameter.dynamicOptions === true
+}
+
+function dynamicOptionEntityName(widgetId: string, parameter: IOSWidgetAppIntentParameter): string {
+  return `VoltraWidget_${widgetId}_${parameter.name}_Choice`
+}
+
+/**
+ * The configured value of a parameter, as env.configuration receives it. An entity parameter has no
+ * code default: it is nil until the user picks, and when the picked choice is no longer offered, so
+ * both fall back to the first choice.
+ */
+function configuredValueExpression(widgetId: string, parameter: IOSWidgetAppIntentParameter): string {
+  if (hasDynamicOptions(parameter)) {
+    return `(configuration.${parameter.name}?.id ?? ${dynamicOptionEntityName(
+      widgetId,
+      parameter
+    )}Query().fallbackValue())`
+  }
+  return `configuration.${parameter.name}${hasParameterOptions(parameter) ? '.rawValue' : ''}`
 }
 
 function defaultOptionIndex(parameter: IOSWidgetAppIntentParameter): number {
@@ -1042,6 +1067,9 @@ function parameterOptionEnumName(widgetId: string, parameterName: string): strin
 }
 
 function parameterSwiftType(widgetId: string, parameter: IOSWidgetAppIntentParameter): string {
+  if (hasDynamicOptions(parameter)) {
+    return `${dynamicOptionEntityName(widgetId, parameter)}?`
+  }
   return hasParameterOptions(parameter) ? parameterOptionEnumName(widgetId, parameter.name) : 'String'
 }
 
@@ -1079,6 +1107,51 @@ function generateParameterOptionEnum(widgetId: string, parameter: IOSWidgetAppIn
         )},`
     ),
     '  ]',
+    '}',
+  ].join('\n')
+}
+
+/**
+ * A `dynamicOptions` parameter lists choices the app sets at runtime with `setWidgetParameterOptions`,
+ * so it becomes an `AppEntity` whose query reads them from the App Group. The first choice is the
+ * default, and a placement whose choice went away falls back to it. Mirrors
+ * `generateDynamicOptionEntity` in `@use-voltra/ios-client`'s Expo plugin.
+ */
+function generateDynamicOptionEntity(widgetId: string, parameter: IOSWidgetAppIntentParameter): string {
+  const entityName = dynamicOptionEntityName(widgetId, parameter)
+  const typeTitle = sheetStringLiteral(parameter.title, widgetParameterTitleKey(widgetId, parameter.name))
+
+  return [
+    '@available(iOS 17.0, *)',
+    `struct ${entityName}: AppEntity {`,
+    '  let id: String',
+    '  let title: String',
+    '',
+    `  static var typeDisplayRepresentation: TypeDisplayRepresentation = ${typeTitle}`,
+    `  static var defaultQuery = ${entityName}Query()`,
+    '',
+    '  var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\\(title)") }',
+    '}',
+    '',
+    '@available(iOS 17.0, *)',
+    `struct ${entityName}Query: EntityQuery {`,
+    `  func entities(for identifiers: [String]) async throws -> [${entityName}] {`,
+    '    choices().filter { identifiers.contains($0.id) }',
+    '  }',
+    '',
+    `  func suggestedEntities() async throws -> [${entityName}] { choices() }`,
+    '',
+    `  func defaultResult() async -> ${entityName}? { choices().first }`,
+    '',
+    '  /// The value a placement gets when its choice is gone, or "" when there are no choices.',
+    '  func fallbackValue() -> String { choices().first?.id ?? "" }',
+    '',
+    `  private func choices() -> [${entityName}] {`,
+    `    VoltraWidgetDefaults.widgetParameterOptions(widgetId: ${JSON.stringify(widgetId)}, parameter: ${JSON.stringify(
+      parameter.name
+    )})`,
+    `      .map { ${entityName}(id: $0.value, title: $0.title) }`,
+    '  }',
     '}',
   ].join('\n')
 }
