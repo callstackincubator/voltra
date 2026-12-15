@@ -39,6 +39,12 @@ public enum WidgetServerEtagStore {
     defaults.removeObject(forKey: urlKey(scope))
   }
 
+  static func clear(widgetId: String, defaults storage: UserDefaults? = nil) {
+    guard let storage = storage ?? defaults() else { return }
+    let scope = WidgetScope.of(widgetId)
+    WidgetScope.clearStoredRecords(for: [etagKey(scope), urlKey(scope)], in: storage)
+  }
+
   private static func defaults() -> UserDefaults? {
     guard let group = VoltraConfig.groupIdentifier() else { return nil }
 
