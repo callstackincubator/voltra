@@ -160,6 +160,76 @@ describe('localisation (ADR 0009)', () => {
   })
 })
 
+describe('Dynamic Widget retry button', () => {
+  const plainClient: DetectedIOSWidget = {
+    id: 'plain',
+    entry: './widgets/plain.tsx',
+    displayName: 'Plain',
+    description: 'A Dynamic Widget',
+    supportedFamilies: ['systemSmall'],
+    clientRendered: true,
+    clientSourcePath: '/tmp/plain.tsx',
+  }
+  const configurable: DetectedIOSWidget = {
+    ...plainClient,
+    id: 'configurable',
+    appIntent: { parameters: [{ name: 'masjid', title: 'Masjid', dynamicOptions: true }] },
+  }
+  const server: DetectedIOSWidget = {
+    id: 'weather',
+    displayName: 'Weather',
+    description: 'Shows weather',
+    supportedFamilies: ['systemSmall'],
+    clientRendered: false,
+  }
+  const count = (swift: string, needle: string) => swift.split(needle).length - 1
+
+  test('generates the retry intent into the extension and passes it to the content view', () => {
+    for (const widget of [plainClient, configurable]) {
+      const swift = __test__.generateWidgetBundleSwift([widget])
+
+      // The intent has to be defined in the extension target to be in its App Intents metadata.
+      assert.ok(swift.includes('struct VoltraDynamicWidgetRetryIntent: AppIntent'))
+      assert.ok(swift.includes('@available(iOS 17.0, *)\nstruct VoltraDynamicWidgetRetryIntent'))
+      assert.ok(swift.includes('WidgetCenter.shared.reloadTimelines(ofKind: VoltraWidgetKind.kind(for: widgetId))'))
+      assert.ok(swift.includes('let voltraDynamicWidgetRetryButton: VoltraDynamicWidgetRetryButton? = {'))
+      assert.ok(swift.includes('retryButton: voltraDynamicWidgetRetryButton'))
+    }
+  })
+
+  test('passes the retry button at every content view call site', () => {
+    const swift = __test__.generateWidgetBundleSwift([plainClient, configurable])
+
+    assert.equal(count(swift, 'VoltraClientWidgetContentView('), 2)
+    assert.equal(count(swift, 'retryButton: voltraDynamicWidgetRetryButton'), 2)
+  })
+
+  test('imports AppIntents once for a Dynamic Widget, with or without an appIntent', () => {
+    for (const widgets of [[plainClient], [configurable], [plainClient, configurable]]) {
+      assert.equal(count(__test__.generateWidgetBundleSwift(widgets), 'import AppIntents'), 1)
+    }
+  })
+
+  test('emits the helper once, after the widget structs', () => {
+    const swift = __test__.generateWidgetBundleSwift([plainClient, configurable])
+
+    assert.equal(count(swift, 'struct VoltraDynamicWidgetRetryIntent'), 1)
+    assert.ok(
+      swift.indexOf('struct VoltraDynamicWidgetRetryIntent') > swift.indexOf('struct VoltraWidget_configurable')
+    )
+  })
+
+  test('does not generate the retry intent or the AppIntents import without a Dynamic Widget', () => {
+    for (const widgets of [[], [server]]) {
+      const swift = __test__.generateWidgetBundleSwift(widgets)
+
+      assert.ok(!swift.includes('VoltraDynamicWidgetRetry'))
+      assert.ok(!swift.includes('retryButton'))
+      assert.ok(!swift.includes('import AppIntents'))
+    }
+  })
+})
+
 describe('dynamicOptions parameters', () => {
   const masjidTimes: DetectedIOSWidget = {
     id: 'masjid_times',

@@ -753,14 +753,57 @@ async function generateInitialStatesSwift(
   ].join('\n')
 }
 
+/**
+ * The retry button of the Dynamic Widget dev error view (ADR 0013 §4). It is generated into the
+ * extension rather than shipped in VoltraWidgetRuntime because the extension's App Intents metadata
+ * only lists intents defined in the extension target; a button built from a library's intent draws
+ * but does nothing when tapped. Keep it identical to the Expo config plugin's output.
+ *
+ * A timeline reload is the whole retry: the dev provider fetches the bundle from Metro and evaluates
+ * it on every `getTimeline`. Below iOS 17 there is no button, and the view says to reload instead.
+ */
+const DYNAMIC_WIDGET_RETRY_SWIFT = [
+  '// MARK: - Dynamic Widget retry (dev error view)',
+  '',
+  '@available(iOS 17.0, *)',
+  'struct VoltraDynamicWidgetRetryIntent: AppIntent {',
+  '  static var title: LocalizedStringResource = "Retry Dynamic Widget"',
+  '  static var isDiscoverable: Bool = false',
+  '',
+  '  @Parameter(title: "Widget ID")',
+  '  var widgetId: String',
+  '',
+  '  init() {}',
+  '',
+  '  init(widgetId: String) {',
+  '    self.widgetId = widgetId',
+  '  }',
+  '',
+  '  func perform() async throws -> some IntentResult {',
+  '    WidgetCenter.shared.reloadTimelines(ofKind: VoltraWidgetKind.kind(for: widgetId))',
+  '    return .result()',
+  '  }',
+  '}',
+  '',
+  'let voltraDynamicWidgetRetryButton: VoltraDynamicWidgetRetryButton? = {',
+  '  if #available(iOS 17.0, *) {',
+  '    return { widgetId, label in',
+  '      AnyView(Button(intent: VoltraDynamicWidgetRetryIntent(widgetId: widgetId)) { label }.buttonStyle(.plain))',
+  '    }',
+  '  }',
+  '  return nil',
+  '}()',
+].join('\n')
+
 function generateWidgetBundleSwift(widgets: DetectedIOSWidget[]): string {
   const needsFoundation = widgets.some(
     (widget) => isWidgetLocalizedMap(widget.displayName) || isWidgetLocalizedMap(widget.description)
   )
   const appIntentWidgets = widgets.filter(widgetUsesAppIntent)
+  const hasDynamicWidgets = widgets.some((widget) => widget.clientRendered)
   const imports = [
     needsFoundation ? 'import Foundation' : undefined,
-    appIntentWidgets.length > 0 ? 'import AppIntents' : undefined,
+    appIntentWidgets.length > 0 || hasDynamicWidgets ? 'import AppIntents' : undefined,
     'import SwiftUI',
     'import WidgetKit',
     'import VoltraWidgetRuntime',
@@ -818,6 +861,7 @@ function generateWidgetBundleSwift(widgets: DetectedIOSWidget[]): string {
     '',
     widgetStructs,
     '',
+    ...(hasDynamicWidgets ? [DYNAMIC_WIDGET_RETRY_SWIFT, ''] : []),
   ].join('\n')
 }
 
@@ -843,7 +887,8 @@ function generateWidgetStruct(widget: DetectedIOSWidget): string {
         '    ) { entry in',
         '      VoltraClientWidgetContentView(',
         '        entry: entry,',
-        '        initialState: VoltraWidgetInitialStates.getInitialState(for: widgetId)',
+        '        initialState: VoltraWidgetInitialStates.getInitialState(for: widgetId),',
+        '        retryButton: voltraDynamicWidgetRetryButton',
         '      )',
       ].join('\n')
     : [
@@ -989,7 +1034,8 @@ function generateClientAppIntentWidgetCode(
     '    ) { entry in',
     '      VoltraClientWidgetContentView(',
     '        entry: entry,',
-    '        initialState: VoltraWidgetInitialStates.getInitialState(for: widgetId)',
+    '        initialState: VoltraWidgetInitialStates.getInitialState(for: widgetId),',
+    '        retryButton: voltraDynamicWidgetRetryButton',
     '      )',
     '    }',
     `    .configurationDisplayName(${displayNameExpr})`,
