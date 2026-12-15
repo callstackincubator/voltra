@@ -63,6 +63,11 @@
     "react": "*",
     "react-native": "*"
   },
+  "peerDependenciesMeta": {
+    "expo": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "react-test-renderer": "19.0.0",
     "@types/jest": "^29.5.14",

@@ -67,6 +67,11 @@
     "react": "*",
     "react-native": "*"
   },
+  "peerDependenciesMeta": {
+    "expo": {
+      "optional": true
+    }
+  },
   "keywords": [
     "react-native",
     "expo",
