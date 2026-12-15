@@ -1235,6 +1235,255 @@ test('voltra apply removes widget_dynamic_parameters.json once no widget declare
   assert.equal(fs.existsSync(assetPath), false)
 })
 
+const CONFIGURATION_SCREEN_PARAMETERS = [
+  {
+    name: 'view',
+    title: 'View',
+    default: 'compact',
+    options: [
+      { value: 'compact', title: 'Compact' },
+      { value: 'Full-Width', title: 'Full' },
+    ],
+  },
+  { name: 'team', title: 'Team', dynamicOptions: true },
+  { name: 'note' },
+]
+
+test('generateAndroidFiles writes the same configurationScreen outputs as the Expo plugin', async () => {
+  const { generateAndroidFiles } = loadCliModule()
+  const { tempDir, resourceRoot, android, discovery } = createAndroidResourceNameProject('Scores', {
+    configurationScreen: true,
+    appIntent: { parameters: CONFIGURATION_SCREEN_PARAMETERS },
+  })
+  const read = (...segments) => fs.readFileSync(path.join(resourceRoot, ...segments), 'utf8')
+
+  const result = await generateAndroidFiles({ projectRoot: tempDir, android, discovery })
+
+  // Expected values are what the config plugin writes for this widget (packages/android-client/expo-plugin).
+  assert.equal(
+    read('res', 'xml-v31', 'voltra_widget_scores_info.xml'),
+    [
+      '<?xml version="1.0" encoding="utf-8"?>',
+      '<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"',
+      '    android:minWidth="130dp"',
+      '    android:minHeight="117dp"',
+      '    android:targetCellWidth="2"',
+      '    android:targetCellHeight="2"',
+      '    android:updatePeriodMillis="0"',
+      '    android:initialLayout="@layout/voltra_widget_placeholder"',
+      '    android:resizeMode="horizontal|vertical"',
+      '    android:widgetCategory="home_screen"',
+      '    android:description="@string/voltra_widget_scores_description"',
+      '    android:configure="voltra.dynamicwidget.VoltraWidgetConfigureActivity"',
+      '    android:widgetFeatures="reconfigurable|configuration_optional">',
+      '</appwidget-provider>',
+      '',
+    ].join('\n')
+  )
+  // The default copy, for Android 11 and older, does not declare the screen.
+  assert.doesNotMatch(read('res', 'xml', 'voltra_widget_scores_info.xml'), /configure|widgetFeatures/)
+
+  assert.deepEqual(JSON.parse(read('assets', 'voltra', 'widget_configuration_screens.json')), {
+    Scores: [
+      {
+        name: 'view',
+        title: 'voltra_widget_scores_param_view_title',
+        options: [
+          { value: 'compact', title: 'voltra_widget_scores_param_view_option_compact' },
+          { value: 'Full-Width', title: 'voltra_widget_scores_param_view_option_full_width' },
+        ],
+      },
+      { name: 'team', title: 'voltra_widget_scores_param_team_title', dynamicOptions: true },
+      { name: 'note' },
+    ],
+  })
+  assert.equal(
+    read('res', 'raw', 'voltra_keep.xml'),
+    '<?xml version="1.0" encoding="utf-8"?>\n<resources xmlns:tools="http://schemas.android.com/tools"\n    tools:keep="@string/voltra_widget_scores_param_view_title,@string/voltra_widget_scores_param_view_option_compact,@string/voltra_widget_scores_param_view_option_full_width,@string/voltra_widget_scores_param_team_title" />\n'
+  )
+
+  // The names the screen reads exist in voltra_widgets.xml.
+  const strings = read('res', 'values', 'voltra_widgets.xml')
+  for (const name of [
+    'voltra_widget_scores_param_view_title',
+    'voltra_widget_scores_param_view_option_compact',
+    'voltra_widget_scores_param_view_option_full_width',
+    'voltra_widget_scores_param_team_title',
+  ]) {
+    assert.ok(strings.includes(`name="${name}"`), name)
+  }
+
+  for (const file of [
+    'res/xml-v31/voltra_widget_scores_info.xml',
+    'assets/voltra/widget_configuration_screens.json',
+    'res/raw/voltra_keep.xml',
+  ]) {
+    assert.ok(
+      result.files.some((generated) => generated.endsWith(file)),
+      file
+    )
+  }
+})
+
+test('generateAndroidFiles writes no configurationScreen outputs without the opt-in', async () => {
+  const { generateAndroidFiles } = loadCliModule()
+  const { tempDir, resourceRoot, android, discovery } = createAndroidResourceNameProject('Scores', {
+    appIntent: { parameters: CONFIGURATION_SCREEN_PARAMETERS },
+  })
+
+  const result = await generateAndroidFiles({ projectRoot: tempDir, android, discovery })
+
+  assert.ok(!fs.existsSync(path.join(resourceRoot, 'res', 'xml-v31')))
+  assert.ok(!fs.existsSync(path.join(resourceRoot, 'assets', 'voltra', 'widget_configuration_screens.json')))
+  assert.ok(!fs.existsSync(path.join(resourceRoot, 'res', 'raw', 'voltra_keep.xml')))
+  assert.ok(!result.files.some((file) => /xml-v31|widget_configuration_screens|voltra_keep/.test(file)))
+})
+
+test('ensureAndroidManifest declares the configuration activity only while a widget opts in', async () => {
+  const { ensureAndroidManifest } = loadCliModule()
+  const { tempDir, android, discovery } = createAndroidResourceNameProject('Scores', {
+    configurationScreen: true,
+    appIntent: { parameters: CONFIGURATION_SCREEN_PARAMETERS },
+  })
+  const activityName = 'voltra.dynamicwidget.VoltraWidgetConfigureActivity'
+  const countActivity = (manifest) => manifest.split(`android:name="${activityName}"`).length - 1
+  const other = '<activity android:name=".MainActivity" android:exported="true"/>'
+  fs.writeFileSync(
+    discovery.manifestPath,
+    `<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:name=".MainApplication">${other}</application></manifest>\n`
+  )
+
+  await ensureAndroidManifest({ projectRoot: tempDir, android, discovery })
+  const added = fs.readFileSync(discovery.manifestPath, 'utf8')
+
+  assert.equal(countActivity(added), 1)
+  assert.match(added, /android:name=".MainActivity"/)
+  const activity = added.match(new RegExp(`<activity android:name="${activityName}"[\\s\\S]*?</activity>`))[0]
+  assert.match(activity, /android:exported="true"/)
+  assert.match(activity, /android:excludeFromRecents="true"/)
+  assert.match(activity, /android:theme="@android:style\/Theme.Translucent.NoTitleBar"/)
+  assert.match(activity, /android:configChanges="orientation\|screenSize\|screenLayout\|keyboardHidden"/)
+  assert.match(activity, /<action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/)
+
+  // A second run changes nothing.
+  const second = await ensureAndroidManifest({ projectRoot: tempDir, android, discovery })
+  assert.equal(second.change, undefined)
+  assert.equal(fs.readFileSync(discovery.manifestPath, 'utf8'), added)
+
+  android.widgets[0].configurationScreen = false
+  const removed = await ensureAndroidManifest({ projectRoot: tempDir, android, discovery })
+  const after = fs.readFileSync(discovery.manifestPath, 'utf8')
+
+  assert.ok(removed.change)
+  assert.equal(countActivity(after), 0)
+  assert.match(after, /android:name=".MainActivity"/)
+  assert.match(after, /VoltraWidget_ScoresReceiver/)
+})
+
+test('ensureAndroidManifest replaces a hand-declared configuration activity in place', async () => {
+  const { ensureAndroidManifest } = loadCliModule()
+  const { tempDir, android, discovery } = createAndroidResourceNameProject('Scores', {
+    configurationScreen: true,
+    appIntent: { parameters: CONFIGURATION_SCREEN_PARAMETERS },
+  })
+  const activityName = 'voltra.dynamicwidget.VoltraWidgetConfigureActivity'
+  fs.writeFileSync(
+    discovery.manifestPath,
+    `<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:name=".MainApplication"><activity android:name="${activityName}" android:exported="false" android:label="Mine"/><activity android:name=".Other"/></application></manifest>\n`
+  )
+
+  await ensureAndroidManifest({ projectRoot: tempDir, android, discovery })
+  const replaced = fs.readFileSync(discovery.manifestPath, 'utf8')
+
+  assert.equal(replaced.split(`android:name="${activityName}"`).length - 1, 1)
+  assert.doesNotMatch(replaced, /Mine/)
+  assert.match(replaced, /android:exported="true"/)
+  assert.match(replaced, /android:name=".Other"/)
+
+  // Opting out removes a hand-declared one as well.
+  android.widgets[0].configurationScreen = false
+  fs.writeFileSync(
+    discovery.manifestPath,
+    `<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:name=".MainApplication"><activity android:name="${activityName}" android:label="Mine"/></application></manifest>\n`
+  )
+  await ensureAndroidManifest({ projectRoot: tempDir, android, discovery })
+  assert.doesNotMatch(fs.readFileSync(discovery.manifestPath, 'utf8'), /VoltraWidgetConfigureActivity/)
+})
+
+test('voltra apply writes the configurationScreen outputs and removes them on opt-out', async () => {
+  const { runApplyPipeline } = loadCliModule()
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'voltra-cli-test-'))
+  const resourceRoot = path.join(tempDir, 'android', 'app', 'src', 'main')
+  const outputs = [
+    path.join(resourceRoot, 'res', 'xml-v31', 'voltra_widget_scores_info.xml'),
+    path.join(resourceRoot, 'assets', 'voltra', 'widget_configuration_screens.json'),
+    path.join(resourceRoot, 'res', 'raw', 'voltra_keep.xml'),
+  ]
+  const manifestPath = path.join(resourceRoot, 'AndroidManifest.xml')
+  const configPath = path.join(tempDir, 'voltra.config.json')
+
+  initGitRepository(tempDir)
+  fs.writeFileSync(path.join(tempDir, 'package.json'), `${JSON.stringify({ private: true }, null, 2)}\n`)
+  writeFakeBabelConfig(tempDir)
+  writeFakeModule(
+    tempDir,
+    '@use-voltra/android',
+    `module.exports = {
+  renderAndroidWidgetToString: JSON.stringify,
+  renderAndroidVariantToJson: (element) => element,
+}
+`
+  )
+  writeFakePackage(tempDir, '@use-voltra/android-client', '9.8.7')
+  fs.mkdirSync(resourceRoot, { recursive: true })
+  fs.writeFileSync(path.join(tempDir, 'android', 'app', 'build.gradle'), "android { namespace 'com.example.app' }\n")
+  fs.writeFileSync(
+    manifestPath,
+    '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n  <application android:name=".MainApplication" />\n</manifest>\n'
+  )
+  fs.mkdirSync(path.join(tempDir, 'widgets'))
+  fs.writeFileSync(path.join(tempDir, 'widgets', 'scores.js'), 'module.exports = function Widget() { return {} }\n')
+
+  const apply = (configurationScreen) => {
+    fs.writeFileSync(
+      configPath,
+      JSON.stringify({
+        android: {
+          widgets: [
+            {
+              id: 'scores',
+              displayName: 'Scores',
+              description: 'Scores',
+              targetCellWidth: 2,
+              targetCellHeight: 2,
+              entry: './widgets/scores.js',
+              appIntent: { parameters: CONFIGURATION_SCREEN_PARAMETERS },
+              ...(configurationScreen ? { configurationScreen } : {}),
+            },
+          ],
+        },
+      })
+    )
+    return runApplyPipeline(
+      { configPath, allowDirty: true },
+      { applyRunners: {}, preflightRunners: {}, writeIntro: async () => {}, writeSummary: async () => {} }
+    )
+  }
+
+  await apply(true)
+  for (const output of outputs) {
+    assert.ok(fs.existsSync(output), output)
+  }
+  assert.match(fs.readFileSync(manifestPath, 'utf8'), /VoltraWidgetConfigureActivity/)
+
+  await apply(false)
+  for (const output of outputs) {
+    assert.equal(fs.existsSync(output), false, output)
+  }
+  assert.doesNotMatch(fs.readFileSync(manifestPath, 'utf8'), /VoltraWidgetConfigureActivity/)
+  assert.ok(fs.existsSync(path.join(resourceRoot, 'res', 'xml', 'voltra_widget_scores_info.xml')))
+})
+
 test('Dynamic Widget entry must default-export a function or component', async () => {
   const { generateIOSFiles } = loadCliModule()
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'voltra-cli-test-'))

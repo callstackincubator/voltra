@@ -40,9 +40,9 @@ minSdk is 24.
 ### Opt-in per widget
 
 A widget declares `configurationScreen: true` in the Android plugin config. It
-needs `entry` and `appIntent.parameters`; Expo prebuild rejects it otherwise.
-Voltra Apply does not declare the activity, so it stops with an error rather
-than drop the flag. Widgets that do not opt in are unchanged, and so is an app
+needs `entry` and `appIntent.parameters`; Expo prebuild and Voltra Apply both
+reject it otherwise, and both generate the same files and declare the activity
+the same way. Widgets that do not opt in are unchanged, and so is an app
 where none does: the activity is declared only while a widget opts in.
 
 ### Android 12 and newer only

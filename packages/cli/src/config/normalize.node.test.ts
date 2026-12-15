@@ -171,9 +171,8 @@ describe('appIntent dynamicOptions', () => {
 })
 
 describe('android configurationScreen', () => {
-  test('rejects configurationScreen', () => {
-    // Not in the CLI's config types: Voltra Apply does not declare the configuration activity.
-    const scores = {
+  const scores = (overrides: object = {}) =>
+    ({
       id: 'scores',
       displayName: 'Scores',
       description: 'Team scores',
@@ -182,14 +181,38 @@ describe('android configurationScreen', () => {
       entry: './widgets/scores.tsx',
       appIntent: { parameters: [{ name: 'team' }] },
       configurationScreen: true,
-    } as AndroidWidgetConfig
+      ...overrides,
+    } as AndroidWidgetConfig)
 
+  const normalize = (widget: AndroidWidgetConfig) =>
+    normalizeVoltraConfig({ config: { android: { widgets: [widget] } }, configDir: process.cwd() })
+
+  const rejects = (widget: AndroidWidgetConfig, pattern: RegExp) =>
     assert.throws(
-      () => normalizeVoltraConfig({ config: { android: { widgets: [scores] } }, configDir: process.cwd() }),
-      (error: unknown) =>
-        error instanceof VoltraConfigNormalizationError &&
-        /android\.widgets\[scores\]\.configurationScreen is supported with Expo prebuild only/.test(error.message)
+      () => normalize(widget),
+      (error: unknown) => error instanceof VoltraConfigNormalizationError && pattern.test(error.message)
     )
+
+  test('passes configurationScreen through', () => {
+    assert.equal(normalize(scores()).android?.widgets[0]?.configurationScreen, true)
+    assert.equal(normalize(scores({ configurationScreen: false })).android?.widgets[0]?.configurationScreen, false)
+  })
+
+  test('rejects a configurationScreen that is not a boolean', () => {
+    rejects(scores({ configurationScreen: 'yes' }), /android\.widgets\[scores\]\.configurationScreen must be a boolean/)
+  })
+
+  test('needs an entry', () => {
+    rejects(scores({ entry: undefined }), /configurationScreen needs a Dynamic Widget \(entry\)/)
+  })
+
+  test('needs appIntent parameters', () => {
+    rejects(scores({ appIntent: undefined }), /configurationScreen needs a Dynamic Widget/)
+    rejects(scores({ appIntent: { parameters: [] } }), /configurationScreen needs a Dynamic Widget/)
+  })
+
+  test('does not check the entry or parameters when it is false', () => {
+    normalize(scores({ configurationScreen: false, entry: undefined, appIntent: undefined }))
   })
 })
 
