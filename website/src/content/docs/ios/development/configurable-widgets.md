@@ -129,8 +129,6 @@ await setWidgetParameterOptions('scores_widget', 'team', [
 
 The choices are stored in the App Group, so this needs `groupIdentifier`. Setting them reloads the widget. `clearWidget` and `clearAllWidgets` remove them. `setWidgetParameterOptions` rejects with `VOLTRA_WIDGET_NOT_FOUND` for an unknown widget, `VOLTRA_WIDGET_KIND_MISMATCH` for a payload-driven widget, and `VOLTRA_WIDGET_PARAMETER_NOT_DECLARED` for a parameter the widget does not declare with `dynamicOptions`.
 
-`dynamicOptions` is supported with Expo Prebuild only. Voltra Apply stops with an error if a parameter sets it.
-
 - A placement the user hasn't configured gets the first choice. The first choice is the default, so a `default` or `options` cannot be declared alongside `dynamicOptions`.
 - A placement whose choice is no longer listed falls back to the first choice.
 - With no choices, `env.configuration.team` is `""`. Use that to ask the user to set something up in the app.

@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import { describe, test } from 'node:test'
 
 import { __test__ } from './generated.ts'
+import { dynamicWidgetParameterNames } from './plist.ts'
 
 import type { DetectedIOSWidget } from './generated.ts'
 
@@ -156,5 +157,78 @@ describe('localisation (ADR 0009)', () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }
+  })
+})
+
+describe('dynamicOptions parameters', () => {
+  const masjidTimes: DetectedIOSWidget = {
+    id: 'masjid_times',
+    entry: './widgets/masjid.tsx',
+    displayName: 'Masjid times',
+    description: 'Prayer times',
+    supportedFamilies: ['systemSmall'],
+    clientRendered: true,
+    clientSourcePath: '/tmp/masjid.tsx',
+    appIntent: { parameters: [{ name: 'masjid', title: 'Masjid', dynamicOptions: true }] },
+  }
+
+  test('turns dynamicOptions into an AppEntity whose query reads the choices the app set', () => {
+    const swift = __test__.generateWidgetBundleSwift([masjidTimes])
+
+    assert.ok(swift.includes('struct VoltraWidget_masjid_times_masjid_Choice: AppEntity {'))
+    assert.ok(swift.includes('struct VoltraWidget_masjid_times_masjid_ChoiceQuery: EntityQuery {'))
+    assert.ok(
+      swift.includes('VoltraWidgetDefaults.widgetParameterOptions(widgetId: "masjid_times", parameter: "masjid")')
+    )
+    assert.ok(swift.includes('DisplayRepresentation(title: "\\(title)")'))
+    assert.ok(swift.includes('static var typeDisplayRepresentation: TypeDisplayRepresentation = "Masjid"'))
+    // No code default: the parameter is nil until picked, and falls back to the first choice.
+    assert.match(swift, /@Parameter\(title: "Masjid"\)\s*var masjid: VoltraWidget_masjid_times_masjid_Choice\?/)
+    assert.ok(
+      swift.includes(
+        '["masjid": (configuration.masjid?.id ?? VoltraWidget_masjid_times_masjid_ChoiceQuery().fallbackValue())]'
+      )
+    )
+    assert.ok(swift.includes('configuration: ["masjid": ""])'))
+    assert.ok(swift.includes('init(masjid: VoltraWidget_masjid_times_masjid_Choice?) {'))
+  })
+
+  test('keys a locale-mapped title and mixes with other parameters', () => {
+    const swift = __test__.generateWidgetBundleSwift([
+      {
+        ...masjidTimes,
+        appIntent: {
+          parameters: [
+            { name: 'masjid', title: { en: 'Masjid', pl: 'Meczet' }, dynamicOptions: true },
+            { name: 'city', title: 'City', default: 'Warsaw' },
+          ],
+        },
+      } as DetectedIOSWidget,
+    ])
+
+    assert.ok(swift.includes('TypeDisplayRepresentation = "voltra_widget_masjid_times_param_masjid_title"'))
+    assert.ok(swift.includes('@Parameter(title: "voltra_widget_masjid_times_param_masjid_title")'))
+    assert.ok(swift.includes('@Parameter(title: "City", default: "Warsaw")\n  var city: String'))
+    assert.ok(swift.includes('"city": configuration.city'))
+  })
+
+  test('lists the dynamicOptions names per Dynamic Widget for Info.plist', () => {
+    const widgets = [
+      { id: 'masjid_times', entry: './m.tsx', appIntent: { parameters: [{ name: 'masjid', dynamicOptions: true }] } },
+      {
+        id: 'weather',
+        entry: './w.tsx',
+        appIntent: {
+          parameters: [
+            { name: 'units', options: [{ value: 'metric', title: 'Metric' }] },
+            { name: 'city', default: 'Warsaw' },
+          ],
+        },
+      },
+      { id: 'legacy' },
+    ] as unknown as Parameters<typeof dynamicWidgetParameterNames>[0]
+
+    assert.deepEqual(dynamicWidgetParameterNames(widgets), { masjid_times: ['masjid'], weather: [] })
+    assert.equal(dynamicWidgetParameterNames([{ id: 'legacy' }] as unknown as typeof widgets), undefined)
   })
 })

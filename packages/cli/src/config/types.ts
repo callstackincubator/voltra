@@ -44,6 +44,11 @@ export interface AndroidWidgetAppIntentParameter {
   default?: string
   /** Fixed values to pick from, written to voltra_widgets.xml for a configuration UI. */
   options?: WidgetConfigurationOption[]
+  /**
+   * The app sets the values to pick from at runtime with `setWidgetParameterOptions`, in place of
+   * `options`. The first one is the default, so a `default` cannot be declared alongside it.
+   */
+  dynamicOptions?: boolean
 }
 
 export interface AndroidWidgetAppIntentConfig {
@@ -136,6 +141,11 @@ export interface IOSWidgetAppIntentParameter {
   default?: string
   /** Fixed values the Edit Widget sheet offers as a picker instead of a free-text field. */
   options?: WidgetConfigurationOption[]
+  /**
+   * The app sets the values to pick from at runtime with `setWidgetParameterOptions`, in place of
+   * `options`. The first one is the default, so a `default` cannot be declared alongside it.
+   */
+  dynamicOptions?: boolean
 }
 
 export interface IOSWidgetAppIntentConfig {

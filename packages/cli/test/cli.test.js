@@ -1104,6 +1104,137 @@ test('apply keeps a tracked file that is renamed only by case', async () => {
   assert.equal(fs.readFileSync(path.join(genDir, 'Inter.ttf'), 'utf8'), 'FONT')
 })
 
+test('generateAndroidFiles writes widget_dynamic_parameters.json only while a widget declares dynamicOptions', async () => {
+  const { generateAndroidFiles } = loadCliModule()
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'voltra-cli-test-'))
+  const appModuleRoot = path.join(tempDir, 'android', 'app')
+  const resourceRoot = path.join(appModuleRoot, 'src', 'main')
+  const assetPath = path.join(resourceRoot, 'assets', 'voltra', 'widget_dynamic_parameters.json')
+
+  fs.writeFileSync(path.join(tempDir, 'package.json'), `${JSON.stringify({ private: true }, null, 2)}\n`)
+  writeFakeBabelConfig(tempDir)
+  writeFakeModule(
+    tempDir,
+    '@use-voltra/android',
+    `module.exports = {
+  renderAndroidWidgetToString(variants) {
+    return JSON.stringify(variants)
+  },
+  renderAndroidVariantToJson(element) {
+    return element
+  },
+}
+`
+  )
+  writeFakePackage(tempDir, '@use-voltra/android-client', '9.8.7')
+  fs.mkdirSync(path.join(tempDir, 'widgets'), { recursive: true })
+  fs.writeFileSync(path.join(tempDir, 'widgets', 'scores.js'), `module.exports = function Widget() { return {} }\n`)
+
+  const generate = (parameters) =>
+    generateAndroidFiles({
+      projectRoot: tempDir,
+      android: {
+        enableNotifications: false,
+        fonts: [],
+        project: {},
+        userImagesPath: path.join(tempDir, 'assets', 'voltra-android'),
+        widgets: [
+          {
+            id: 'scores',
+            displayName: 'Scores',
+            description: 'Team scores',
+            targetCellWidth: 2,
+            targetCellHeight: 2,
+            entry: 'widgets/scores.js',
+            appIntent: { parameters },
+          },
+        ],
+      },
+      discovery: {
+        androidRoot: path.join(tempDir, 'android'),
+        appModuleName: 'app',
+        appModuleRoot,
+        manifestPath: path.join(resourceRoot, 'AndroidManifest.xml'),
+        buildGradlePath: path.join(appModuleRoot, 'build.gradle'),
+        packageName: 'com.example.app',
+      },
+    })
+  const relativeAssetPath = path.relative(tempDir, assetPath).split(path.sep).join('/')
+
+  const withDynamicOptions = await generate([
+    { name: 'team', title: 'Team', dynamicOptions: true },
+    { name: 'view', title: 'View', default: 'compact' },
+  ])
+
+  assert.deepEqual(JSON.parse(fs.readFileSync(assetPath, 'utf8')), { scores: ['team'] })
+  assert.ok(withDynamicOptions.files.includes(relativeAssetPath))
+
+  // A run without dynamicOptions no longer lists the file, which is what lets apply remove it.
+  const without = await generate([{ name: 'team', title: 'Team' }])
+  assert.ok(!without.files.includes(relativeAssetPath))
+})
+
+test('voltra apply removes widget_dynamic_parameters.json once no widget declares dynamicOptions', async () => {
+  const { runApplyPipeline } = loadCliModule()
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'voltra-cli-test-'))
+  const resourceRoot = path.join(tempDir, 'android', 'app', 'src', 'main')
+  const assetPath = path.join(resourceRoot, 'assets', 'voltra', 'widget_dynamic_parameters.json')
+  const configPath = path.join(tempDir, 'voltra.config.json')
+
+  initGitRepository(tempDir)
+  fs.writeFileSync(path.join(tempDir, 'package.json'), `${JSON.stringify({ private: true }, null, 2)}\n`)
+  writeFakeBabelConfig(tempDir)
+  writeFakeModule(
+    tempDir,
+    '@use-voltra/android',
+    `module.exports = {
+  renderAndroidWidgetToString: JSON.stringify,
+  renderAndroidVariantToJson: (element) => element,
+}
+`
+  )
+  writeFakePackage(tempDir, '@use-voltra/android-client', '9.8.7')
+  fs.mkdirSync(resourceRoot, { recursive: true })
+  fs.writeFileSync(path.join(tempDir, 'android', 'app', 'build.gradle'), "android { namespace 'com.example.app' }\n")
+  fs.writeFileSync(
+    path.join(resourceRoot, 'AndroidManifest.xml'),
+    '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n  <application android:name=".MainApplication" />\n</manifest>\n'
+  )
+  fs.mkdirSync(path.join(tempDir, 'widgets'))
+  fs.writeFileSync(path.join(tempDir, 'widgets', 'scores.js'), 'module.exports = function Widget() { return {} }\n')
+
+  const apply = (parameter) => {
+    fs.writeFileSync(
+      configPath,
+      JSON.stringify({
+        android: {
+          widgets: [
+            {
+              id: 'scores',
+              displayName: 'Scores',
+              description: 'Scores',
+              targetCellWidth: 2,
+              targetCellHeight: 2,
+              entry: './widgets/scores.js',
+              appIntent: { parameters: [parameter] },
+            },
+          ],
+        },
+      })
+    )
+    return runApplyPipeline(
+      { configPath, allowDirty: true },
+      { applyRunners: {}, preflightRunners: {}, writeIntro: async () => {}, writeSummary: async () => {} }
+    )
+  }
+
+  await apply({ name: 'team', title: 'Team', dynamicOptions: true })
+  assert.deepEqual(JSON.parse(fs.readFileSync(assetPath, 'utf8')), { scores: ['team'] })
+
+  await apply({ name: 'team', title: 'Team' })
+  assert.equal(fs.existsSync(assetPath), false)
+})
+
 test('Dynamic Widget entry must default-export a function or component', async () => {
   const { generateIOSFiles } = loadCliModule()
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'voltra-cli-test-'))
@@ -1696,6 +1827,56 @@ test('ensureInfoPlist writes the widget kinds a config pins, and clears them whe
     const content = fs.readFileSync(infoPlistPath, 'utf8')
     assert.ok(!content.includes('Voltra_WidgetKinds'))
     assert.ok(!content.includes('StreakWidget'))
+  }
+})
+
+test('ensureInfoPlist lists the dynamicOptions parameters per Dynamic Widget, and clears them when they go', async () => {
+  const { discoverIOSProject, ensureInfoPlist } = loadCliModule()
+  const { tempDir, iosRoot } = writeMultiConfigurationIosProject()
+  const discovery = await discoverIOSProject(tempDir, {})
+  const infoPlistPaths = ['Info.plist', 'Info-Debug.plist'].map((name) => path.join(iosRoot, 'TestApp', name))
+  const widget = (parameters) => ({
+    id: 'masjid_times',
+    entry: 'widgets/masjid.tsx',
+    displayName: 'Masjid',
+    description: 'Masjid',
+    supportedFamilies: [],
+    appIntent: { parameters },
+  })
+
+  await ensureInfoPlist({
+    projectRoot: tempDir,
+    ios: multiConfigurationIosConfig({
+      widgets: [
+        widget([
+          { name: 'masjid', title: 'Masjid', dynamicOptions: true },
+          { name: 'city', title: 'City' },
+        ]),
+      ],
+    }),
+    discovery,
+  })
+
+  for (const infoPlistPath of infoPlistPaths) {
+    const content = fs.readFileSync(infoPlistPath, 'utf8')
+    assert.match(
+      content,
+      /<key>Voltra_DynamicWidgetParameters<\/key>\s*<dict>\s*<key>masjid_times<\/key>\s*<array>\s*<string>masjid<\/string>\s*<\/array>\s*<\/dict>/
+    )
+    assert.ok(!content.includes('Voltra_DynamicWidgetParameterEntities'))
+  }
+
+  // Without dynamicOptions the widget is still listed, with no parameters.
+  await ensureInfoPlist({
+    projectRoot: tempDir,
+    ios: multiConfigurationIosConfig({ widgets: [widget([{ name: 'masjid', title: 'Masjid' }])] }),
+    discovery,
+  })
+
+  for (const infoPlistPath of infoPlistPaths) {
+    const content = fs.readFileSync(infoPlistPath, 'utf8')
+    assert.match(content, /<key>masjid_times<\/key>\s*<array(\s*\/>|>\s*<\/array>)/)
+    assert.ok(!content.includes('<string>masjid</string>'))
   }
 })
 

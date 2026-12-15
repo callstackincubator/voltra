@@ -31,6 +31,7 @@ const LOCALIZED_INITIAL_STATE_KEY = '__voltraLocales'
 const DEFAULT_WIDGET_LOCALE_QUALIFIER = 'en'
 const ANDROID_DYNAMIC_WIDGET_MANIFEST_PATH = path.join('.voltra', 'manifest.android.json')
 const ANDROID_WIDGET_CONFIG_DEFAULTS_PATH = path.join('assets', 'voltra', 'widget_config_defaults.json')
+const ANDROID_WIDGET_DYNAMIC_PARAMETERS_PATH = path.join('assets', 'voltra', 'widget_dynamic_parameters.json')
 const ANDROID_WIDGET_SERVER_DEFAULTS_PATH = path.join('assets', 'voltra', 'widget_server_defaults.json')
 
 export interface GenerateAndroidFilesOptions {
@@ -128,6 +129,11 @@ export async function generateAndroidFiles(options: GenerateAndroidFilesOptions)
   const configDefaultsResult = await generateAndroidConfigDefaults(projectRoot, resourceRoot, detectedWidgets)
   if (configDefaultsResult) {
     mergeSingleResult(configDefaultsResult, changes, generatedFiles)
+  }
+
+  const dynamicParametersResult = await generateAndroidDynamicParameters(projectRoot, resourceRoot, detectedWidgets)
+  if (dynamicParametersResult) {
+    mergeSingleResult(dynamicParametersResult, changes, generatedFiles)
   }
 
   const serverDefaultsResult = await generateAndroidServerDefaults(projectRoot, resourceRoot, detectedWidgets)
@@ -705,6 +711,29 @@ async function generateAndroidConfigDefaults(
 }
 
 /**
+ * Lists the `dynamicOptions` parameter names per widget. `setWidgetParameterOptions` rejects a
+ * parameter that is not in this file. Not written when no widget declares one, so a later run
+ * without `dynamicOptions` stops generating it and the stale file is removed.
+ */
+async function generateAndroidDynamicParameters(
+  projectRoot: string,
+  resourceRoot: string,
+  widgets: DetectedAndroidWidget[]
+): Promise<GeneratedFileResult | undefined> {
+  const dynamicParameters = createWidgetDynamicParameters(widgets)
+
+  if (Object.keys(dynamicParameters).length === 0) {
+    return undefined
+  }
+
+  return writeGeneratedTextFile(
+    projectRoot,
+    path.join(resourceRoot, ANDROID_WIDGET_DYNAMIC_PARAMETERS_PATH),
+    `${JSON.stringify(dynamicParameters, null, 2)}\n`
+  )
+}
+
+/**
  * Emits the build-time `serverUpdate` defaults the runtime settings resolver reads as its lowest
  * layer.
  *
@@ -780,6 +809,26 @@ function createWidgetConfigDefaults(widgets: DetectedAndroidWidget[]): WidgetCon
   }
 
   return defaults
+}
+
+function createWidgetDynamicParameters(widgets: DetectedAndroidWidget[]): Record<string, string[]> {
+  const dynamicParameters: Record<string, string[]> = {}
+
+  for (const widget of widgets) {
+    if (!widget.clientRendered) {
+      continue
+    }
+
+    const names = (widget.appIntent?.parameters ?? [])
+      .filter((parameter) => parameter.dynamicOptions === true)
+      .map((parameter) => parameter.name)
+
+    if (names.length > 0) {
+      dynamicParameters[widget.id] = names
+    }
+  }
+
+  return dynamicParameters
 }
 
 function createProjectRequire(projectRoot: string): NodeRequire {
