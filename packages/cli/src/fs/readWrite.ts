@@ -85,6 +85,29 @@ export async function removePathIfExists(targetPath: string): Promise<boolean> {
   }
 }
 
+/** If both paths name the same file (a case-insensitive filesystem), renames it to `nextPath`'s spelling. */
+export async function renameIfSameFile(stalePath: string, nextPath: string): Promise<boolean> {
+  try {
+    const [stale, next] = await Promise.all([
+      fs.lstat(stalePath, { bigint: true }),
+      fs.lstat(nextPath, { bigint: true }),
+    ])
+
+    if (stale.dev !== next.dev || stale.ino !== next.ino) {
+      return false
+    }
+  } catch (error: unknown) {
+    if (isNotFoundError(error)) {
+      return false
+    }
+
+    throw error
+  }
+
+  await fs.rename(stalePath, nextPath)
+  return true
+}
+
 async function writeTextFileAtomic(filePath: string, content: string): Promise<void> {
   const tempPath = `${filePath}.${crypto.randomUUID()}.tmp`
 

@@ -9,6 +9,7 @@ import { ensureDirectory, pathExists, readTextFile, writeTextFile } from '../../
 import { normalizeRelativePath, toRelativePath } from '../../fs/path'
 import { VoltraCliError } from '../../reporting/summary'
 import { createDynamicWidgetBuildInfo, createGeneratedWidgetModuleLoader } from '../shared/widgetModule'
+import { androidResourceSegment } from './resourceName'
 import { androidWidgetSizingAttributes, androidWidgetSizingWarnings } from './widgetSizing'
 
 import type { WidgetModuleLoader } from '@use-voltra/compiler'
@@ -229,7 +230,7 @@ async function generateAndroidXmlFiles(
   )
 
   for (const widget of widgets) {
-    const widgetInfoPath = path.join(xmlDir, `voltra_widget_${widget.id}_info.xml`)
+    const widgetInfoPath = path.join(xmlDir, `voltra_widget_${androidResourceSegment(widget.id)}_info.xml`)
     const widgetInfoContent = generateWidgetInfoXml(
       widget,
       widget.previewImage ? getPreviewImageResourceName(widget) : undefined,
@@ -259,7 +260,7 @@ async function generatePreviewLayouts(
   const previewLayoutMap = new Map<string, string>()
 
   for (const widget of widgets) {
-    const layoutResourceName = `voltra_widget_${widget.id}_preview`
+    const layoutResourceName = `voltra_widget_${androidResourceSegment(widget.id)}_preview`
     const layoutFilePath = path.join(layoutDir, `${layoutResourceName}.xml`)
 
     if (widget.previewLayout) {
@@ -1127,7 +1128,7 @@ function generateWidgetInfoXml(
     '    android:initialLayout="@layout/voltra_widget_placeholder"',
     `    android:resizeMode="${resizeMode}"`,
     `    android:widgetCategory="${widgetCategory}"`,
-    `    android:description="@string/voltra_widget_${widget.id}_description"${
+    `    android:description="@string/voltra_widget_${androidResourceSegment(widget.id)}_description"${
       previewImageResourceName ? ` android:previewImage="@drawable/${previewImageResourceName}"` : ''
     }${previewLayoutResourceName ? ` android:previewLayout="@layout/${previewLayoutResourceName}"` : ''}>`,
     '</appwidget-provider>',
@@ -1166,7 +1167,7 @@ function generateAutoImagePreviewLayout(widgetId: string, drawableResourceName: 
     '        android:layout_height="match_parent"',
     `        android:src="@drawable/${drawableResourceName}"`,
     '        android:scaleType="centerCrop"',
-    `        android:contentDescription="@string/voltra_widget_${widgetId}_description" />`,
+    `        android:contentDescription="@string/voltra_widget_${androidResourceSegment(widgetId)}_description" />`,
     '</FrameLayout>',
     '',
   ].join('\n')
@@ -1189,9 +1190,10 @@ function generateWidgetStringsXml(widgets: NormalizedAndroidWidgetConfig[], loca
             resolveConfigurationLabel(configurationLabel, localeKey)
           )}</string>`
       )
-      return `    <string name="voltra_widget_${widget.id}_label">${label}</string>\n    <string name="voltra_widget_${
-        widget.id
-      }_description">${description}</string>${configurationEntries.join('')}`
+      const resId = androidResourceSegment(widget.id)
+      return `    <string name="voltra_widget_${resId}_label">${label}</string>\n    <string name="voltra_widget_${resId}_description">${description}</string>${configurationEntries.join(
+        ''
+      )}`
     })
     .join('\n')
 
@@ -1203,11 +1205,6 @@ function generateWidgetStringsXml(widgets: NormalizedAndroidWidgetConfig[], loca
     '</resources>',
     '',
   ].join('\n')
-}
-
-/** Android resource names allow only `[a-z0-9_]`; mirrors the Expo plugin's `androidWidgetResourceId`. */
-function androidResourceSegment(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9_]/g, '_')
 }
 
 /**
@@ -1391,7 +1388,7 @@ function sanitizeDrawableName(filePath: string): string {
 }
 
 function getPreviewImageResourceName(widget: Pick<NormalizedAndroidWidgetConfig, 'id'>): string {
-  return `voltra_widget_${widget.id}_preview`
+  return `voltra_widget_${androidResourceSegment(widget.id)}_preview`
 }
 
 function assertValidWidgetId(widgetId: string): void {

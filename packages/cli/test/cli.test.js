@@ -909,6 +909,201 @@ test('generateAndroidFiles writes Dynamic Widget manifest, receivers, and genera
   assert.ok(result.files.includes('.voltra/manifest.android.json'))
 })
 
+function createAndroidResourceNameProject(widgetId, widgetOverrides = {}) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'voltra-cli-test-'))
+  const appModuleRoot = path.join(tempDir, 'android', 'app')
+  const resourceRoot = path.join(appModuleRoot, 'src', 'main')
+
+  fs.writeFileSync(path.join(tempDir, 'package.json'), `${JSON.stringify({ private: true }, null, 2)}\n`)
+  writeFakeBabelConfig(tempDir)
+  writeFakeModule(
+    tempDir,
+    '@use-voltra/android',
+    `module.exports = {
+  renderAndroidWidgetToString() { return '{}' },
+  renderAndroidVariantToJson(element) { return { element } },
+}
+`
+  )
+  writeFakePackage(tempDir, '@use-voltra/android-client', '9.8.7')
+  fs.mkdirSync(path.join(tempDir, 'widgets'), { recursive: true })
+  fs.writeFileSync(path.join(tempDir, 'widgets', 'dynamic.js'), `module.exports = function Widget() { return {} }\n`)
+  fs.mkdirSync(resourceRoot, { recursive: true })
+  fs.writeFileSync(
+    path.join(resourceRoot, 'AndroidManifest.xml'),
+    '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:name=".MainApplication" /></manifest>\n'
+  )
+
+  const widget = {
+    id: widgetId,
+    displayName: 'Weather',
+    description: 'Forecast',
+    targetCellWidth: 2,
+    targetCellHeight: 2,
+    entry: 'widgets/dynamic.js',
+    ...widgetOverrides,
+  }
+  const android = {
+    enableNotifications: false,
+    fonts: [],
+    project: {},
+    userImagesPath: path.join(tempDir, 'assets', 'voltra-android'),
+    widgets: [widget],
+  }
+  const discovery = {
+    androidRoot: path.join(tempDir, 'android'),
+    appModuleName: 'app',
+    appModuleRoot,
+    manifestPath: path.join(resourceRoot, 'AndroidManifest.xml'),
+    buildGradlePath: path.join(appModuleRoot, 'build.gradle'),
+    packageName: 'com.example.app',
+  }
+
+  return { tempDir, resourceRoot, android, discovery }
+}
+
+test('Android resource names are lowercased for a PascalCase widget id and keep the receiver class name', async () => {
+  const { generateAndroidFiles, ensureAndroidManifest } = loadCliModule()
+  const { tempDir, resourceRoot, android, discovery } = createAndroidResourceNameProject('WeatherWidget')
+  const previewImage = path.join(tempDir, 'preview.png')
+  fs.writeFileSync(previewImage, 'PNGDATA')
+  android.widgets[0].previewImage = previewImage
+
+  const result = await generateAndroidFiles({ projectRoot: tempDir, android, discovery })
+  await ensureAndroidManifest({ projectRoot: tempDir, android, discovery })
+
+  assert.deepEqual(fs.readdirSync(path.join(resourceRoot, 'res', 'xml')), ['voltra_widget_weatherwidget_info.xml'])
+  assert.ok(result.files.some((file) => file.endsWith('res/xml/voltra_widget_weatherwidget_info.xml')))
+  assert.ok(result.files.some((file) => file.endsWith('widget/VoltraWidget_WeatherWidgetReceiver.kt')))
+
+  const info = fs.readFileSync(path.join(resourceRoot, 'res', 'xml', 'voltra_widget_weatherwidget_info.xml'), 'utf8')
+  assert.match(info, /@string\/voltra_widget_weatherwidget_description/)
+  assert.match(info, /@drawable\/voltra_widget_weatherwidget_preview/)
+  assert.match(info, /@layout\/voltra_widget_weatherwidget_preview/)
+  assert.deepEqual(fs.readdirSync(path.join(resourceRoot, 'res', 'drawable')), [
+    'voltra_widget_weatherwidget_preview.png',
+  ])
+  assert.deepEqual(fs.readdirSync(path.join(resourceRoot, 'res', 'layout')).sort(), [
+    'voltra_widget_placeholder.xml',
+    'voltra_widget_weatherwidget_preview.xml',
+  ])
+  assert.match(
+    fs.readFileSync(path.join(resourceRoot, 'res', 'layout', 'voltra_widget_weatherwidget_preview.xml'), 'utf8'),
+    /@string\/voltra_widget_weatherwidget_description/
+  )
+
+  const strings = fs.readFileSync(path.join(resourceRoot, 'res', 'values', 'voltra_widgets.xml'), 'utf8')
+  assert.match(strings, /name="voltra_widget_weatherwidget_label"/)
+  assert.match(strings, /name="voltra_widget_weatherwidget_description"/)
+  assert.doesNotMatch(strings, /WeatherWidget/)
+
+  const manifest = fs.readFileSync(discovery.manifestPath, 'utf8')
+  assert.match(manifest, /android:name="\.widget\.VoltraWidget_WeatherWidgetReceiver"/)
+  assert.match(manifest, /android:label="@string\/voltra_widget_weatherwidget_label"/)
+  assert.match(manifest, /android:resource="@xml\/voltra_widget_weatherwidget_info"/)
+})
+
+test('Android resource names are unchanged for a lowercase widget id', async () => {
+  const { generateAndroidFiles, ensureAndroidManifest } = loadCliModule()
+  const { tempDir, resourceRoot, android, discovery } = createAndroidResourceNameProject('weather_widget')
+
+  await generateAndroidFiles({ projectRoot: tempDir, android, discovery })
+  await ensureAndroidManifest({ projectRoot: tempDir, android, discovery })
+
+  assert.deepEqual(fs.readdirSync(path.join(resourceRoot, 'res', 'xml')), ['voltra_widget_weather_widget_info.xml'])
+  const strings = fs.readFileSync(path.join(resourceRoot, 'res', 'values', 'voltra_widgets.xml'), 'utf8')
+  assert.match(strings, /name="voltra_widget_weather_widget_label"/)
+  const manifest = fs.readFileSync(discovery.manifestPath, 'utf8')
+  assert.match(manifest, /android:resource="@xml\/voltra_widget_weather_widget_info"/)
+  assert.match(manifest, /VoltraWidget_weather_widgetReceiver/)
+})
+
+test('re-running apply leaves only the lowercase resource file', async () => {
+  const { runApplyPipeline, generateAndroidFiles } = loadCliModule()
+  const { tempDir, resourceRoot, android, discovery } = createAndroidResourceNameProject('WeatherWidget')
+  const xmlDir = path.join(resourceRoot, 'res', 'xml')
+  const oldPath = path.join(xmlDir, 'voltra_widget_WeatherWidget_info.xml')
+  const newPath = path.join(xmlDir, 'voltra_widget_weatherwidget_info.xml')
+
+  // State left behind by an older CLI that wrote the raw, mixed-case id.
+  fs.mkdirSync(xmlDir, { recursive: true })
+  fs.writeFileSync(oldPath, 'old content\n')
+  fs.mkdirSync(path.join(tempDir, '.voltra'), { recursive: true })
+  fs.writeFileSync(
+    path.join(tempDir, '.voltra', 'state.json'),
+    JSON.stringify({
+      schemaVersion: 1,
+      files: [path.relative(tempDir, oldPath).split(path.sep).join('/')],
+    })
+  )
+  fs.writeFileSync(path.join(tempDir, 'voltra.config.json'), JSON.stringify({ android: { widgets: android.widgets } }))
+
+  await runApplyPipeline(
+    { configPath: path.join(tempDir, 'voltra.config.json'), platform: 'android', allowDirty: true },
+    {
+      applyRunners: {
+        async android(context) {
+          const result = await generateAndroidFiles({
+            projectRoot: context.config.projectRoot,
+            android: context.config.android,
+            discovery,
+          })
+          return { platform: 'android', changes: result.changes, generatedFiles: result.files }
+        },
+      },
+      preflightRunners: { android: async () => ({ platform: 'android', context: {} }) },
+      async writeIntro() {},
+      async writeSummary() {},
+    }
+  )
+
+  // On a case-insensitive filesystem (APFS) the write kept the old spelling and stale removal renames
+  // it to the new one. On a case-sensitive filesystem the lowercase file is new and stale removal
+  // deletes the old one.
+  // Exactly one correctly spelled file survives; the old spelling is gone from the directory.
+  assert.deepEqual(fs.readdirSync(xmlDir), ['voltra_widget_weatherwidget_info.xml'])
+  assert.match(fs.readFileSync(newPath, 'utf8'), /appwidget-provider/)
+})
+
+test('apply keeps a tracked file that is renamed only by case', async () => {
+  const { runApplyPipeline } = loadCliModule()
+  const { tempDir } = createAndroidResourceNameProject('WeatherWidget')
+  const genDir = path.join(tempDir, 'android', 'gen')
+
+  fs.mkdirSync(genDir, { recursive: true })
+  fs.writeFileSync(path.join(genDir, 'inter.ttf'), 'FONT')
+  fs.mkdirSync(path.join(tempDir, '.voltra'), { recursive: true })
+  fs.writeFileSync(
+    path.join(tempDir, '.voltra', 'state.json'),
+    JSON.stringify({ schemaVersion: 1, files: ['android/gen/inter.ttf'] })
+  )
+  fs.writeFileSync(
+    path.join(tempDir, 'voltra.config.json'),
+    JSON.stringify({
+      android: { widgets: [{ id: 'w', displayName: 'W', description: 'W', targetCellWidth: 2, targetCellHeight: 2 }] },
+    })
+  )
+
+  await runApplyPipeline(
+    { configPath: path.join(tempDir, 'voltra.config.json'), platform: 'android', allowDirty: true },
+    {
+      applyRunners: {
+        async android() {
+          // The new run writes the file under a different spelling. On APFS this is the same file.
+          fs.writeFileSync(path.join(genDir, 'Inter.ttf'), 'FONT')
+          return { platform: 'android', changes: [], generatedFiles: ['android/gen/Inter.ttf'] }
+        },
+      },
+      preflightRunners: { android: async () => ({ platform: 'android', context: {} }) },
+      async writeIntro() {},
+      async writeSummary() {},
+    }
+  )
+
+  assert.deepEqual(fs.readdirSync(genDir), ['Inter.ttf'])
+  assert.equal(fs.readFileSync(path.join(genDir, 'Inter.ttf'), 'utf8'), 'FONT')
+})
+
 test('Dynamic Widget entry must default-export a function or component', async () => {
   const { generateIOSFiles } = loadCliModule()
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'voltra-cli-test-'))
