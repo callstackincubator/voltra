@@ -3,7 +3,7 @@ import path from 'node:path'
 import { normalizeRelativePath } from '../fs/path'
 import { loadVoltraConfig } from '../config/load'
 import { normalizeVoltraConfig } from '../config/normalize'
-import { removePathIfExists } from '../fs/readWrite'
+import { removePathIfExists, renameIfSameFile } from '../fs/readWrite'
 import { ensureGitWorktreeIsReady } from '../git/status'
 import { applyAndroidPlatform, createAndroidPreflightRunner } from '../platforms/android/apply'
 import { applyIOSPlatform, createIOSPreflightRunner } from '../platforms/ios/apply'
@@ -106,7 +106,11 @@ export async function runApplyPipeline(options: ApplyOptions, dependencies: Appl
     platformResults
   )
   const stateDiff = diffVoltraState(previousState, nextGeneratedFiles)
-  const deletedChanges = await removeStaleGeneratedFiles(normalizedConfig.projectRoot, stateDiff.staleFiles)
+  const deletedChanges = await removeStaleGeneratedFiles(
+    normalizedConfig.projectRoot,
+    stateDiff.staleFiles,
+    stateDiff.nextFiles
+  )
   await saveVoltraState(normalizedConfig.projectRoot, { files: stateDiff.nextFiles })
 
   const summaryWarnings = [
@@ -275,14 +279,26 @@ async function runPlatformApply(
   return results
 }
 
-async function removeStaleGeneratedFiles(projectRoot: string, staleFiles: string[]): Promise<ReportedChange[]> {
+async function removeStaleGeneratedFiles(
+  projectRoot: string,
+  staleFiles: string[],
+  nextFiles: string[]
+): Promise<ReportedChange[]> {
   const deletedChanges: ReportedChange[] = []
+  const nextFileByLowerCase = new Map(nextFiles.map((filePath) => [filePath.toLowerCase(), filePath]))
 
   for (const staleFile of staleFiles) {
     const staleFilePath = path.join(projectRoot, staleFile)
     let deleted: boolean
 
     try {
+      const caseVariant = nextFileByLowerCase.get(staleFile.toLowerCase())
+      // On a case-insensitive filesystem the regenerated file keeps its old spelling, and removing
+      // that spelling would delete it. Rename it instead.
+      if (caseVariant && (await renameIfSameFile(staleFilePath, path.join(projectRoot, caseVariant)))) {
+        continue
+      }
+
       deleted = await removePathIfExists(staleFilePath)
     } catch (error: unknown) {
       throw new VoltraCliError(

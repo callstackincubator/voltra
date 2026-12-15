@@ -3,6 +3,7 @@ import { Builder, parseStringPromise } from 'xml2js'
 import { readTextFile, writeTextFile } from '../../fs/readWrite'
 import { toRelativePath } from '../../fs/path'
 import { VoltraCliError } from '../../reporting/summary'
+import { androidResourceSegment } from './resourceName'
 
 import type { NormalizedVoltraAndroidConfig } from '../../config/types'
 import type { AndroidProjectDiscovery } from '../../discovery/android'
@@ -212,8 +213,8 @@ function reconcileNotificationReceiver(receivers: AndroidManifestReceiver[], ena
 
 function ensureWidgetReceiver(receivers: AndroidManifestReceiver[], widgetId: string): void {
   const receiverName = `.widget.VoltraWidget_${widgetId}Receiver`
-  const metadataResource = `@xml/voltra_widget_${widgetId}_info`
-  const labelResource = `@string/voltra_widget_${widgetId}_label`
+  const metadataResource = `@xml/voltra_widget_${androidResourceSegment(widgetId)}_info`
+  const labelResource = `@string/voltra_widget_${androidResourceSegment(widgetId)}_label`
   const receiver = findReceiverByName(receivers, receiverName)
 
   if (receiver) {
