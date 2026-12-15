@@ -3,6 +3,7 @@ import * as os from 'os'
 import * as path from 'path'
 
 import type { AndroidWidgetConfig } from '../../types'
+import { copyPreviewImagesToAndroid } from './assets'
 import { __test__, generateWidgetPreviewLayouts } from './xml'
 
 describe('localeKeyToAndroidValuesQualifier', () => {
@@ -190,5 +191,43 @@ describe('configuration strings in voltra_widgets.xml', () => {
     expect(xml).toContain('<string name="voltra_widget_weather_param_units_title">Jednostki</string>')
     expect(xml).toContain('<string name="voltra_widget_weather_param_units_option_us_customary">US customary</string>')
     expect([...__test__.collectAndroidLocaleKeysFromWidgets([widget])].sort()).toEqual(['en', 'pl'])
+  })
+})
+
+describe('preview image resource names', () => {
+  it('lowercases a PascalCase widget id in the drawable file, the widget info and the preview layout', async () => {
+    const platformProjectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'voltra-android-preview-'))
+    const res = path.join(platformProjectRoot, 'app', 'src', 'main', 'res')
+    fs.mkdirSync(path.join(res, 'xml'), { recursive: true })
+    fs.writeFileSync(path.join(platformProjectRoot, 'preview.png'), 'png')
+    const widgets: AndroidWidgetConfig[] = [
+      {
+        id: 'WeatherWidget',
+        displayName: 'Weather',
+        description: 'Forecast',
+        targetCellWidth: 2,
+        targetCellHeight: 2,
+        previewImage: 'preview.png',
+      },
+    ]
+    try {
+      const previewImageMap = await copyPreviewImagesToAndroid(widgets, platformProjectRoot, path.join(res, 'drawable'))
+      await generateWidgetPreviewLayouts({
+        platformProjectRoot,
+        projectRoot: platformProjectRoot,
+        widgets,
+        previewImageMap,
+      })
+
+      expect(fs.readdirSync(path.join(res, 'drawable'))).toEqual(['voltra_widget_weatherwidget_preview.png'])
+      expect(fs.readFileSync(path.join(res, 'xml', 'voltra_widget_weatherwidget_info.xml'), 'utf8')).toContain(
+        'android:previewImage="@drawable/voltra_widget_weatherwidget_preview"'
+      )
+      expect(fs.readFileSync(path.join(res, 'layout', 'voltra_widget_weatherwidget_preview.xml'), 'utf8')).toContain(
+        'android:src="@drawable/voltra_widget_weatherwidget_preview"'
+      )
+    } finally {
+      fs.rmSync(platformProjectRoot, { recursive: true, force: true })
+    }
   })
 })
