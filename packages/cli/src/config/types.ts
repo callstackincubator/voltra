@@ -109,6 +109,11 @@ export interface AndroidWidgetConfig {
   previewLayout?: string
   /** Dynamic Widget configuration parameters surfaced to env.configuration. */
   appIntent?: AndroidWidgetAppIntentConfig
+  /**
+   * Adds a Reconfigure screen to the widget's long-press menu on Android 12 and newer, listing
+   * every `appIntent` parameter. Needs `entry` and at least one parameter.
+   */
+  configurationScreen?: boolean
 }
 
 export type IOSWidgetFamily =
