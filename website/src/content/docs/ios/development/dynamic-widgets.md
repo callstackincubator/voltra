@@ -3,7 +3,7 @@ title: "Dynamic Widgets"
 description: "Write iOS widgets whose entry component renders on the device and reacts to app-supplied props and device state such as color scheme and locale."
 ---
 
-Dynamic Widgets run their entry component on-device and can react to both app-supplied runtime props and current device state on iOS. Declare a Dynamic Widget in `app.json` with a stable `id` and an explicit `entry`, then default-export the Dynamic Widget from that file.
+Dynamic Widgets run their entry component on-device and can react to both app-supplied runtime props and current device state on iOS. Declare a Dynamic Widget in the widget config (`app.json` with Expo, `voltra.config.ts` with the React Native CLI) with a stable `id` and an explicit `entry`, then default-export the Dynamic Widget from the `entry` file.
 
 That means your Dynamic Widget can react to:
 
@@ -14,7 +14,7 @@ That means your Dynamic Widget can react to:
 - `env.showsWidgetContainerBackground`
 - `env.configuration` when you also add widget parameters
 
-When you change `app.json`, run Expo Prebuild or Voltra Apply so the updated widget configuration is available on device. If you change only the widget JS, reopen the app in development and the widget updates automatically.
+When you change the widget config, run Expo Prebuild or Voltra Apply so the updated widget configuration is available on device. If you change only the widget JS, reopen the app in development and the widget updates automatically.
 
 ## Set up Metro
 
@@ -35,12 +35,23 @@ const config = getDefaultConfig(__dirname)
 module.exports = withVoltra(config)
 ```
 
+In a React Native CLI app, wrap the config from `@react-native/metro-config` instead:
+
+```js title="metro.config.js"
+const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config')
+const { withVoltra } = require('@use-voltra/metro')
+
+const config = {}
+
+module.exports = withVoltra(mergeConfig(getDefaultConfig(__dirname), config))
+```
+
 ## How to use it
 
-1. Add an iOS widget declaration to `app.json` with an `id`, an `entry`, and any widget metadata you need.
+1. Add an iOS widget declaration to the widget config with an `id`, an `entry`, and any widget metadata you need.
 2. Default-export the widget function or component from the module named by `entry`.
 3. Use `initialStatePath` if you want a pre-rendered first view.
-4. Re-run Expo Prebuild or Voltra Apply after updating `app.json`.
+4. Re-run Expo Prebuild or Voltra Apply after updating the widget config.
 5. Keep iOS and Android widget declarations separate; the same `id` can exist on both platforms because each platform is configured separately.
 
 ```tsx

@@ -3,7 +3,7 @@ title: "Dynamic Widgets"
 description: "Write Android widgets whose entry component renders on the device and reacts to app-supplied props and device state such as locale and color scheme."
 ---
 
-Dynamic Widgets run their entry component on-device and can react to both app-supplied runtime props and current device state. Declare a Dynamic Widget in `app.json` with a stable `id` and an explicit `entry`, then default-export the Dynamic Widget from that file.
+Dynamic Widgets run their entry component on-device and can react to both app-supplied runtime props and current device state. Declare a Dynamic Widget in the widget config (`app.json` with Expo, `voltra.config.ts` with the React Native CLI) with a stable `id` and an explicit `entry`, then default-export the Dynamic Widget from the `entry` file.
 
 Your Dynamic Widget can react to:
 
@@ -13,7 +13,7 @@ Your Dynamic Widget can react to:
 - `env.configuration`
 - `AndroidDynamicColors` tokens, which resolve to the current Material You palette natively
 
-When you change `app.json`, run Expo Prebuild or Voltra Apply so the updated Dynamic Widget configuration is available on device. If you change only the Dynamic Widget JS, reopen the app in development and the Dynamic Widget updates automatically.
+When you change the widget config, run Expo Prebuild or Voltra Apply so the updated Dynamic Widget configuration is available on device. If you change only the Dynamic Widget JS, reopen the app in development and the Dynamic Widget updates automatically.
 
 ## Set up Metro
 
@@ -34,12 +34,23 @@ const config = getDefaultConfig(__dirname)
 module.exports = withVoltra(config)
 ```
 
+In a React Native CLI app, wrap the config from `@react-native/metro-config` instead:
+
+```js title="metro.config.js"
+const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config')
+const { withVoltra } = require('@use-voltra/metro')
+
+const config = {}
+
+module.exports = withVoltra(mergeConfig(getDefaultConfig(__dirname), config))
+```
+
 ## How to use it
 
-1. Add an Android Dynamic Widget declaration to `app.json` with an `id`, an `entry`, and any Dynamic Widget metadata you need.
+1. Add an Android Dynamic Widget declaration to the widget config with an `id`, an `entry`, and any Dynamic Widget metadata you need.
 2. Default-export the Dynamic Widget function or component from the module named by `entry`.
 3. Use `initialStatePath` if you want a pre-rendered first view.
-4. Re-run Expo Prebuild or Voltra Apply after updating `app.json`.
+4. Re-run Expo Prebuild or Voltra Apply after updating the widget config.
 5. Keep Android and iOS Dynamic Widget declarations separate; the same `id` can exist on both platforms because each platform is configured separately.
 
 ```tsx
