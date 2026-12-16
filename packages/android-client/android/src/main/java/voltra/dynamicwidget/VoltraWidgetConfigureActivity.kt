@@ -10,10 +10,15 @@ import android.text.InputType
 import android.util.Log
 import android.widget.EditText
 import android.widget.FrameLayout
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import voltra.R
 import voltra.dynamicwidget.serverupdate.DynamicWidgetServerUpdateScheduler
 
@@ -31,6 +36,9 @@ class VoltraWidgetConfigureActivity : Activity() {
     private lateinit var widgetId: String
     private lateinit var rows: List<ConfigurationRow>
     private val edits = mutableMapOf<String, String>()
+
+    // Tied to this activity: cancelled in onDestroy. The main thread only waits on it, never blocks.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /** What to do once the dialog on screen is dismissed. Null leaves without saving. */
     private var afterDismiss: (() -> Unit)? = null
@@ -138,19 +146,41 @@ class VoltraWidgetConfigureActivity : Activity() {
         val context = applicationContext
         val widget = widgetId
         val instance = appWidgetId
-        CoroutineScope(Dispatchers.IO).launch {
+        // Redraws before finishing, and waits for the render (ADR 0015).
+        // Undispatched, so the redraw has its own job before this returns and cancelling `scope` cannot stop it.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                if (values.isNotEmpty()) {
-                    // The placement may have moved to a different instance scope (ADR 0007).
-                    DynamicWidgetServerUpdateScheduler.recompute(context, widget)
+                redrawAndAwaitRender(instance, RENDER_TIMEOUT_MILLIS) {
+                    // Logged here, not by the waiter: the waiter may be gone by the time this fails.
+                    try {
+                        withContext(Dispatchers.IO) {
+                            if (values.isNotEmpty()) {
+                                // The placement may have moved to a different instance scope (ADR 0007).
+                                DynamicWidgetServerUpdateScheduler.recompute(context, widget)
+                            }
+                            // Always redraw: a launcher that opened this on add sends no first update of its own.
+                            triggerDynamicWidgetInstanceConfigurationGlanceUpdate(context, widget, instance)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        Log.w(TAG, "Could not redraw '$widget' instance $instance: ${e.message}")
+                        throw e
+                    }
                 }
-                // Always redraw: a launcher that opened this on add sends no first update of its own.
-                triggerDynamicWidgetInstanceConfigurationGlanceUpdate(context, widget, instance)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Throwable) {
-                Log.w(TAG, "Could not redraw '$widget' instance $instance: ${e.message}")
+                // Already logged by the redraw. Nothing here may crash the app on the way out.
+            } finally {
+                finish()
             }
         }
-        finish()
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     // Each dialog leaves through its dismiss listener, whichever button or gesture closed it.
@@ -196,5 +226,6 @@ class VoltraWidgetConfigureActivity : Activity() {
 
     private companion object {
         private const val TAG = "VoltraWidgetConfigure"
+        private const val RENDER_TIMEOUT_MILLIS = 3_000L
     }
 }

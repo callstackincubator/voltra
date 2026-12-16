@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
@@ -264,6 +265,9 @@ class VoltraClientGlanceWidget(
                 parseNode = ::parseNode,
                 placeholder = { placeholderNode(context) },
             )
+        // Tells a configuration screen waiting on this placement that it has drawn (ADR 0015).
+        SideEffect { appWidgetId?.let(DynamicWidgetRenderSignal::rendered) }
+
         when (shown) {
             is DynamicWidgetShownContent.Node -> GlanceFactory(widgetId, null, null, size).Render(shown.node)
             is DynamicWidgetShownContent.DevError -> DynamicWidgetDevErrorView(widgetId, shown.failure)
