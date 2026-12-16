@@ -1,5 +1,17 @@
 # @use-voltra/android-client
 
+## 2.9.0
+
+### Patch Changes
+
+- 5f561c4: Android widgets with a preview image no longer fail to build when the widget id contains uppercase letters, such as `WeatherWidget`. The Gradle build used to stop in `mergeDebugResources` with "'W' is not a valid file-based resource name character". Run `npx expo prebuild --clean` to fix an existing project. A plain `expo prebuild` leaves the old file in place.
+- f31e90e: Apps built with the React Native CLI no longer get Expo installed as a peer dependency. Expo is still used, and still needs to be installed, in Expo projects.
+- Updated dependencies [b856d09]
+- Updated dependencies [f31e90e]
+  - @use-voltra/android@2.9.0
+  - @use-voltra/expo-plugin@2.9.0
+  - @use-voltra/compiler@2.9.0
+
 ## 2.8.1
 
 ### Patch Changes

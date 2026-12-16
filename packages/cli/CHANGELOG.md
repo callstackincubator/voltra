@@ -1,5 +1,18 @@
 # voltra
 
+## 2.9.0
+
+### Minor Changes
+
+- 97d94cb: `voltra apply` now supports `configurationScreen` on Android widgets, so users can change a widget's `appIntent` values from the launcher's Reconfigure action on Android 12 and newer, the same as with Expo prebuild. Previously `voltra apply` stopped with an error when a widget set it. Turning the option off again removes the generated files and the activity from the manifest.
+- 24030ff: `voltra apply` now supports `dynamicOptions` on `appIntent.parameters`, so a parameter can pick from choices the app sets at runtime with `setWidgetParameterOptions` on both iOS and Android, the same as with Expo prebuild. Previously `voltra apply` stopped with an error when a widget set it.
+
+### Patch Changes
+
+- de868ab: In debug builds, the error view of a Dynamic Widget in an app set up with `voltra apply` now has the tap-to-retry button on iOS 17 and later, the same as with Expo prebuild. Run `voltra apply` again to regenerate the widget bundle file and get it.
+- e8c5bd0: `voltra apply` no longer produces an Android project that fails to build when a widget id contains uppercase letters, such as `WeatherWidget`. The Gradle build used to stop in `mergeDebugResources` with "'W' is not a valid file-based resource name character". Run `voltra apply` again to fix an existing project: it renames the generated widget resource files and updates the manifest.
+  - @use-voltra/compiler@2.9.0
+
 ## 2.8.1
 
 ### Patch Changes

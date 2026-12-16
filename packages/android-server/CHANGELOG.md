@@ -1,5 +1,14 @@
 # @use-voltra/android-server
 
+## 2.9.0
+
+### Patch Changes
+
+- Updated dependencies [b856d09]
+  - @use-voltra/android@2.9.0
+  - @use-voltra/core@2.9.0
+  - @use-voltra/server@2.9.0
+
 ## 2.8.1
 
 ### Patch Changes

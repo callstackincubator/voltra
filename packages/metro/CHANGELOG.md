@@ -1,5 +1,14 @@
 # @use-voltra/metro
 
+## 2.9.0
+
+### Patch Changes
+
+- f31e90e: Apps built with the React Native CLI no longer get Expo installed as a peer dependency. Expo is still used, and still needs to be installed, in Expo projects.
+- Updated dependencies [f31e90e]
+  - @use-voltra/expo-plugin@2.9.0
+  - @use-voltra/compiler@2.9.0
+
 ## 2.8.1
 
 ### Patch Changes
