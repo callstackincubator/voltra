@@ -105,6 +105,18 @@ pick, which follows the app's list: without the write, a reordered list would
 switch the widget to the new first choice, and a removed pick still stored in
 the instance layer would come back if the app added it again.
 
+The redraw is started while the activity is still in the foreground, and the
+activity stays open, invisible, until the placement has been drawn or the
+timeout has passed. Glance draws through a background job, so a device that
+holds back work for an app that has left the foreground could otherwise delay
+it, leaving the old values on the widget for a long time and, in a debug build,
+a "Metro unreachable" error once the job finally ran with the network blocked.
+The widget reports back when its content has been composed, just before the
+launcher gets the update. On the Pixel 9 Pro emulator that took about 0.5 s in
+a release build and 0.7 to 1.3 s in a debug build against Metro, measured from
+OK with the app process killed first, so the timeout is 3 s. This was not
+tested on a device that actually holds the job back.
+
 The activity always returns `RESULT_OK` with the `appWidgetId`, so no way out
 can make a launcher drop the widget.
 
