@@ -1,5 +1,13 @@
 # @use-voltra/android-server
 
+## 2.9.1
+
+### Patch Changes
+
+- @use-voltra/android@2.9.1
+- @use-voltra/core@2.9.1
+- @use-voltra/server@2.9.1
+
 ## 2.9.0
 
 ### Patch Changes

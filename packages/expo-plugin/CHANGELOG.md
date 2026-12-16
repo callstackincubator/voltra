@@ -1,5 +1,12 @@
 # @use-voltra/expo-plugin
 
+## 2.9.1
+
+### Patch Changes
+
+- @use-voltra/compiler@2.9.1
+- @use-voltra/core@2.9.1
+
 ## 2.9.0
 
 ### Patch Changes

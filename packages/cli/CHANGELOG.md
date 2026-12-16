@@ -1,5 +1,11 @@
 # voltra
 
+## 2.9.1
+
+### Patch Changes
+
+- @use-voltra/compiler@2.9.1
+
 ## 2.9.0
 
 ### Minor Changes

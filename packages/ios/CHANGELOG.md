@@ -1,5 +1,11 @@
 # @use-voltra/ios
 
+## 2.9.1
+
+### Patch Changes
+
+- @use-voltra/core@2.9.1
+
 ## 2.9.0
 
 ### Patch Changes

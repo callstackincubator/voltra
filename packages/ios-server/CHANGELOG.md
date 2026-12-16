@@ -1,5 +1,13 @@
 # @use-voltra/ios-server
 
+## 2.9.1
+
+### Patch Changes
+
+- @use-voltra/core@2.9.1
+- @use-voltra/ios@2.9.1
+- @use-voltra/server@2.9.1
+
 ## 2.9.0
 
 ### Patch Changes
