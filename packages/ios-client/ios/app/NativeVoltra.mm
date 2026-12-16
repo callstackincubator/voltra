@@ -57,6 +57,8 @@ static void VoltraRejectPromise(RCTPromiseRejectBlock reject, NSString *fallback
 
 @implementation NativeVoltra
 
+@synthesize bundleManager = _bundleManager;
+
 - (instancetype)init
 {
   self = [super init];
@@ -103,7 +105,10 @@ static void VoltraRejectPromise(RCTPromiseRejectBlock reject, NSString *fallback
 - (VoltraModule *)module
 {
   if (!_module) {
-    _module = [VoltraModule new];
+    __weak NativeVoltra *weakSelf = self;
+    _module = [[VoltraModule alloc] initWithBundleURLProvider:^NSURL * {
+      return weakSelf.bundleManager.bundleURL;
+    }];
   }
   return _module;
 }
