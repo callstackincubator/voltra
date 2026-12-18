@@ -2241,6 +2241,34 @@ test('a build configuration added to the app after the widget exists is mirrored
   }
 })
 
+test('re-running ensureIOSWidgetTarget with an unchanged config leaves project.pbxproj alone', async () => {
+  const { discoverIOSProject, ensureIOSWidgetTarget } = loadCliModule()
+  const { tempDir, pbxprojPath } = writeMultiConfigurationIosProject()
+  const ios = multiConfigurationIosConfig({ groupIdentifier: 'group.com.example.app' })
+  const generatedFiles = ['ios/TestAppLiveActivity/VoltraWidgetBundle.swift', 'ios/TestAppLiveActivity/Info.plist']
+  const apply = async (previousGeneratedFiles) =>
+    ensureIOSWidgetTarget({
+      projectRoot: tempDir,
+      ios,
+      discovery: await discoverIOSProject(tempDir, {}),
+      generatedFiles,
+      previousGeneratedFiles,
+    })
+
+  const first = await apply()
+  assert.equal(first.change?.kind, 'updated')
+
+  // The saved project now holds values such as IPHONEOS_DEPLOYMENT_TARGET = 16.4 and
+  // CURRENT_PROJECT_VERSION = 1, which the parser reads back as numbers rather than strings.
+  const afterFirst = fs.readFileSync(pbxprojPath, 'utf8')
+  assert.match(afterFirst, /IPHONEOS_DEPLOYMENT_TARGET = 16\.4;/)
+  assert.match(afterFirst, /CURRENT_PROJECT_VERSION = 1;/)
+
+  const second = await apply(generatedFiles)
+  assert.equal(second.change, undefined)
+  assert.equal(fs.readFileSync(pbxprojPath, 'utf8'), afterFirst)
+})
+
 test('signing settings the app no longer sets are dropped from the widget', async () => {
   const { discoverIOSProject, ensureIOSWidgetTarget } = loadCliModule()
   const { tempDir, pbxprojPath } = writeMultiConfigurationIosProject()
