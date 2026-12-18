@@ -28,6 +28,10 @@ import type { ReportedChange } from '../../reporting/summary'
 import type { IOSXcodeProjectContext } from './xcode'
 import type { BuildSettings } from '@bacons/xcode/build/json/types'
 
+const { build: buildXcodeProjectJson } = require('@bacons/xcode/json') as {
+  build(project: ReturnType<IOSXcodeProjectContext['project']['toJSON']>): string
+}
+
 const IOS_APP_EXTENSION_PRODUCT_TYPE = 'com.apple.product-type.app-extension'
 const OPTIONAL_WIDGET_CODE_SIGNING_SETTINGS = [
   'CODE_SIGN_STYLE',
@@ -116,7 +120,7 @@ export async function ensureIOSWidgetTarget(
   const { projectRoot, ios, discovery, generatedFiles, previousGeneratedFiles, buildSettings } = options
   const targetName = resolveIOSWidgetTargetName(ios, discovery)
   const context = openIOSXcodeProject(discovery)
-  const beforeSerialized = JSON.stringify(context.project.toJSON())
+  const beforeSerialized = buildXcodeProjectJson(context.project.toJSON())
   const productPath = `${targetName}.appex`
   const nextGeneratedFiles = normalizeGeneratedFilePaths(generatedFiles, projectRoot, discovery)
   const previousWidgetFiles = normalizeGeneratedFilePaths(previousGeneratedFiles ?? [], projectRoot, discovery)
@@ -158,7 +162,7 @@ export async function ensureIOSWidgetTarget(
   removeEmptyWidgetGroups(context, staleTargetNames)
 
   const changePath = toRelativePath(projectRoot, discovery.pbxprojPath)
-  const afterSerialized = JSON.stringify(context.project.toJSON())
+  const afterSerialized = buildXcodeProjectJson(context.project.toJSON())
 
   if (beforeSerialized !== afterSerialized) {
     await saveIOSXcodeProject(context)
