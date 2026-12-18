@@ -237,4 +237,47 @@ final class JSColorParserTests: XCTestCase {
     XCTAssertFalse(JSColorParser.shouldUsePrimaryColorInReducedPresentation("#F87171"))
     XCTAssertFalse(JSColorParser.shouldUsePrimaryColorInReducedPresentation("green"))
   }
+
+  func testLightDarkResolvesForTheColorScheme() throws {
+    guard #available(iOS 17.0, macOS 14.0, *) else { throw XCTSkip("Color.resolve(in:) needs iOS 17 or macOS 14") }
+    let color = try XCTUnwrap(JSColorParser.parse("light-dark(#ffffff, rgb(0, 0, 255))"))
+
+    var light = EnvironmentValues()
+    light.colorScheme = .light
+    let resolvedLight = color.resolve(in: light)
+    XCTAssertEqual(resolvedLight.red, 1, accuracy: 0.01)
+    XCTAssertEqual(resolvedLight.blue, 1, accuracy: 0.01)
+
+    var dark = EnvironmentValues()
+    dark.colorScheme = .dark
+    let resolvedDark = color.resolve(in: dark)
+    XCTAssertEqual(resolvedDark.red, 0, accuracy: 0.01)
+    XCTAssertEqual(resolvedDark.blue, 1, accuracy: 0.01)
+  }
+
+  func testLightDarkAcceptsFunctionsWithCommasAndAnyCase() {
+    XCTAssertNotNil(JSColorParser.parse("light-dark(rgba(0, 0, 0, 0.5), hsl(0, 0%, 100%))"))
+    XCTAssertNotNil(JSColorParser.parse("  Light-Dark( #FFF , #000 )  "))
+  }
+
+  func testLightDarkRejectsMalformedPairs() {
+    XCTAssertNil(JSColorParser.parse("light-dark(#fff)"))
+    XCTAssertNil(JSColorParser.parse("light-dark(#fff, #000, #f00)"))
+    XCTAssertNil(JSColorParser.parse("light-dark(#fff, notacolor)"))
+    XCTAssertNil(JSColorParser.parse("light-dark(, #000)"))
+  }
+
+  func testLightDarkWorksAsAGradientStop() {
+    guard case let .linearGradient(gradient, _, _)? = JSGradientParser.parse(
+      "linear-gradient(to bottom, light-dark(#fff, #000), light-dark(#ffffff00, #00000000))"
+    ) else {
+      return XCTFail("Expected a linear gradient")
+    }
+    XCTAssertEqual(gradient.stops.count, 2)
+  }
+
+  func testReducedPresentationReadsTheLightColorOfLightDark() {
+    XCTAssertTrue(JSColorParser.shouldUsePrimaryColorInReducedPresentation("light-dark(#333333, #eeeeee)"))
+    XCTAssertFalse(JSColorParser.shouldUsePrimaryColorInReducedPresentation("light-dark(#ff0000, #eeeeee)"))
+  }
 }

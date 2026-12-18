@@ -229,4 +229,5 @@ Pass `env.locale` to every `Intl` and `toLocale*` call, and pick a translation w
 - The default-exported function or component name does not need to match the widget `id`.
 - Use a real device to verify release rendering.
 - `initialStatePath` gives the widget a pre-rendered first view.
+- The placeholder WidgetKit shows before the first render is rendered at prebuild, with `env.colorScheme` set to `'light'` and `env.widgetFamily` set to `'systemMedium'`. To make it follow the system appearance, write its colors as `light-dark(<light>, <dark>)`, which SwiftUI resolves when it draws.
 - To use SwiftUI modifiers that `style` does not cover, such as `widgetURL` or `containerBackground`, see [Native modifiers](/ios/development/native-modifiers).
