@@ -46,6 +46,7 @@ const variants = {
 - `rgb(...)` and `rgba(...)`
 - `hsl(...)` and `hsla(...)`
 - Named colors: `red`, `orange`, `yellow`, `green`, `mint`, `teal`, `cyan`, `blue`, `indigo`, `purple`, `pink`, `brown`, `white`, `gray`, `black`, `clear`, `transparent`, `primary`, `secondary`
+- `light-dark(<light>, <dark>)`, where each side is any of the formats above. iOS uses the first color in light mode and the second in dark mode, and switches between them without a re-render.
 
 Use `clear` or `transparent` to make the Live Activity background transparent.
 

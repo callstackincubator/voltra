@@ -1,7 +1,12 @@
 import SwiftUI
+#if canImport(UIKit)
+  import UIKit
+#elseif canImport(AppKit)
+  import AppKit
+#endif
 
 enum JSColorParser {
-  /// Parses Hex, RGB, RGBA, HSL, HSLA, and named color strings into SwiftUI Color.
+  /// Parses Hex, RGB, RGBA, HSL, HSLA, named, and `light-dark()` color strings into SwiftUI Color.
   static func parse(_ value: Any?) -> Color? {
     guard let string = value as? String else { return nil }
 
@@ -10,6 +15,13 @@ enum JSColorParser {
 
     if trimmed.isEmpty {
       return nil
+    }
+
+    // CSS `light-dark(<light>, <dark>)`: a dynamic color that SwiftUI resolves for the
+    // appearance the view is drawn in, so one payload serves light and dark mode.
+    if let pair = parseLightDark(trimmed) {
+      guard let light = parse(pair.light), let dark = parse(pair.dark) else { return nil }
+      return dynamicColor(light: light, dark: dark)
     }
 
     // 1. Hex (with or without #)
@@ -61,6 +73,10 @@ enum JSColorParser {
     let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     if trimmed.isEmpty {
       return nil
+    }
+
+    if let pair = parseLightDark(trimmed) {
+      return parseColorComponents(pair.light)
     }
 
     if trimmed.hasPrefix("#") {
@@ -286,6 +302,32 @@ enum JSColorParser {
 
     let (r, g, b) = hslToRgb(h: parsed.h, s: parsed.s, l: parsed.l)
     return (r, g, b, parsed.a)
+  }
+
+  // MARK: - light-dark()
+
+  /// Splits `light-dark(a, b)` at its top-level comma, so either side may be `rgb(...)` or `hsl(...)`.
+  private static func parseLightDark(_ string: String) -> (light: String, dark: String)? {
+    guard let function = parseFunctionCall(string, allowedNames: ["light-dark"]) else { return nil }
+    let parts = JSGradientParser.splitGradientArgs(function.arguments)
+    guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
+    return (parts[0], parts[1])
+  }
+
+  private static func dynamicColor(light: Color, dark: Color) -> Color {
+    #if canImport(UIKit)
+      let lightColor = UIColor(light)
+      let darkColor = UIColor(dark)
+      return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? darkColor : lightColor })
+    #elseif canImport(AppKit)
+      let lightColor = NSColor(light)
+      let darkColor = NSColor(dark)
+      return Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? darkColor : lightColor
+      })
+    #else
+      return light
+    #endif
   }
 
   private struct FunctionCall {

@@ -172,6 +172,7 @@ When you build Live Activity content, avoid relying on `colorScheme` alone to ch
 
 - Use explicit colors that stay readable on both light and dark backgrounds, and check them over the Lock Screen wallpaper and on the Dynamic Island.
 - Use the named `primary` and `secondary` colors where you need text or tints that follow the system. Voltra's iOS color parser maps them to SwiftUI's semantic colors, so they are not chosen from `colorScheme`.
+- For your own colors, write them as `light-dark(<light>, <dark>)`, for example `light-dark(#FFFFFF, #1C1C1E)`. SwiftUI picks one when it draws, like `primary` and `secondary`, so the content doesn't need to re-render when the appearance changes.
 
 ## Rollout and compatibility
 
