@@ -30,6 +30,7 @@ export const ANDROID_COMPONENT_NAME_TO_ID: Record<string, number> = {
   AndroidTitleBar: 19,
   AndroidChart: 20,
   AndroidArcProgressIndicator: 21,
+  AndroidTimer: 22,
 }
 
 /**
@@ -58,6 +59,7 @@ export const ANDROID_COMPONENT_ID_TO_NAME: Record<number, string> = {
   19: 'AndroidTitleBar',
   20: 'AndroidChart',
   21: 'AndroidArcProgressIndicator',
+  22: 'AndroidTimer',
 }
 
 /**

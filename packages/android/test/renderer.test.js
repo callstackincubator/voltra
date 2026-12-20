@@ -267,6 +267,33 @@ test('omits gradientColors from the ArcProgressIndicator payload when it is not 
   )
 })
 
+test('renders Timer with its range, direction and text props', () => {
+  assert.deepEqual(
+    renderAndroidViewToJson(
+      React.createElement(VoltraAndroid.Timer, {
+        endAtMs: 1767225600000,
+        direction: 'down',
+        color: '#111827',
+        fontSize: 22,
+      })
+    ),
+    {
+      v: 1,
+      variants: {
+        content: {
+          t: getAndroidComponentId('AndroidTimer'),
+          p: {
+            end: 1767225600000,
+            dir: 'down',
+            c: '#111827',
+            fs: 22,
+          },
+        },
+      },
+    }
+  )
+})
+
 test('uses generated Android component ids consistently in rendered payloads', () => {
   assert.equal(ANDROID_COMPONENT_NAME_TO_ID.AndroidText, getAndroidComponentId('AndroidText'))
   assert.equal(ANDROID_COMPONENT_NAME_TO_ID.AndroidBox, getAndroidComponentId('AndroidBox'))

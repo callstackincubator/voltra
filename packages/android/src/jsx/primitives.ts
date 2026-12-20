@@ -26,6 +26,7 @@ export * from './Spacer.js'
 export * from './SquareIconButton.js'
 export * from './Switch.js'
 export * from './Text.js'
+export * from './Timer.js'
 export * from './TitleBar.js'
 import * as modifiers from '../modifiers/index.js'
 export { modifiers }
