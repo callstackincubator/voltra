@@ -34,6 +34,7 @@ object ComponentTypeID {
     const val TITLE_BAR = 19
     const val CHART = 20
     const val ARC_PROGRESS_INDICATOR = 21
+    const val TIMER = 22
 
     /**
      * Get component name from numeric ID
@@ -62,6 +63,7 @@ object ComponentTypeID {
             19 -> "AndroidTitleBar"
             20 -> "AndroidChart"
             21 -> "AndroidArcProgressIndicator"
+            22 -> "AndroidTimer"
             else -> null
         }
 }

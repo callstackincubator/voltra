@@ -196,6 +196,7 @@ private fun RenderElement(element: VoltraElement) {
         ComponentTypeID.LAZY_VERTICAL_GRID -> VoltraLazyVerticalGrid(element)
         ComponentTypeID.CHART -> RenderChart(element)
         ComponentTypeID.ARC_PROGRESS_INDICATOR -> RenderArcProgressIndicator(element)
+        ComponentTypeID.TIMER -> RenderTimer(element)
     }
 }
 
@@ -232,5 +233,6 @@ fun RenderElementWithModifier(
         ComponentTypeID.LAZY_VERTICAL_GRID -> VoltraLazyVerticalGrid(element, modifier)
         ComponentTypeID.CHART -> RenderChart(element, modifier)
         ComponentTypeID.ARC_PROGRESS_INDICATOR -> RenderArcProgressIndicator(element, modifier)
+        ComponentTypeID.TIMER -> RenderTimer(element, modifier)
     }
 }

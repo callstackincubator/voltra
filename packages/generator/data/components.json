@@ -1544,6 +1544,46 @@
           "description": "Sweep gradient colors along the filled arc, from startAngle; overrides color"
         }
       }
+    },
+    {
+      "name": "AndroidTimer",
+      "description": "Android countdown or stopwatch text, ticked by the launcher through a framework Chronometer",
+      "swiftAvailability": "Not available",
+      "androidAvailability": "Android 7+",
+      "parameters": {
+        "endAtMs": {
+          "type": "number",
+          "optional": true,
+          "description": "End time in milliseconds since epoch"
+        },
+        "startAtMs": {
+          "type": "number",
+          "optional": true,
+          "description": "Start time in milliseconds since epoch"
+        },
+        "durationMs": {
+          "type": "number",
+          "optional": true,
+          "description": "Duration in milliseconds, from startAtMs (or now) when endAtMs is not set"
+        },
+        "direction": {
+          "type": "string",
+          "optional": true,
+          "enum": ["up", "down"],
+          "default": "down",
+          "description": "Count direction"
+        },
+        "color": {
+          "type": "string",
+          "optional": true,
+          "description": "Text color"
+        },
+        "fontSize": {
+          "type": "number",
+          "optional": true,
+          "description": "Font size"
+        }
+      }
     }
   ]
 }

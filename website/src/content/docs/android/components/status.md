@@ -80,3 +80,51 @@ your responsibility.
 :::
 
 The indicator does not animate. Changing `progress` redraws it.
+
+---
+
+### Timer
+
+A countdown or stopwatch that keeps ticking between widget updates. The launcher advances it every
+second through the platform's `Chronometer`, so the widget doesn't need a redraw for each tick.
+
+It reads its range the same way as the iOS `Timer`:
+
+- **Timer mode:** counts down to, or up towards, a fixed end. Needs `endAtMs` or `durationMs`.
+- **Stopwatch mode:** counts up from `startAtMs` with no end. Needs `startAtMs` and
+  `direction="up"`, with both `endAtMs` and `durationMs` left out.
+
+**Parameters:**
+
+- `startAtMs` (number, optional): Start time in milliseconds since epoch.
+- `endAtMs` (number, optional): End time in milliseconds since epoch.
+- `durationMs` (number, optional): Duration in milliseconds from `startAtMs`, or from the render
+  time when there is no `startAtMs`. Used when `endAtMs` is left out.
+- `direction` (`'up' | 'down'`, optional): Count direction. Defaults to `'down'`.
+- `color` (string, optional): Text color. Overrides the style's `color`.
+- `fontSize` (number, optional): Font size in sp. Overrides the style's `fontSize`.
+
+The style's `color`, `fontSize`, `fontWeight` and `textAlign` apply. Theme colors switch with the
+system's light and dark mode on Android 12 and later.
+
+```tsx
+<VoltraAndroid.Row style={{ alignItems: 'center' }}>
+  <VoltraAndroid.Text style={{ fontSize: 16 }}>Maghrib in </VoltraAndroid.Text>
+  <VoltraAndroid.Timer endAtMs={maghribAt} style={{ fontSize: 16, fontWeight: 'bold' }} />
+</VoltraAndroid.Row>
+```
+
+The text is `MM:SS` and becomes `H:MM:SS` from one hour up. It always shows seconds, and there is
+no `textStyle`, `showHours` or `textTemplates` as on iOS, so put labels in a neighbouring `Text`.
+
+:::caution[Schedule a redraw at the end]
+A timer that has already finished when the widget renders holds at its final value. One that
+finishes between renders keeps counting below zero, because the launcher only knows when it
+started. Redraw the widget at `endAtMs`, for example from a Dynamic Widget's
+[`timeline`](/android/development/dynamic-widgets#changing-at-known-times), so it can switch to
+whatever comes next. That redraw can land several minutes late, so a countdown may show a few
+negative seconds or minutes first.
+:::
+
+Custom font families are not applied, because the timer is a platform view rather than Glance
+text.

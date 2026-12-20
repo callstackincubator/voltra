@@ -116,6 +116,7 @@ export type { LinearProgressIndicatorProps } from './jsx/LinearProgressIndicator
 export type { RowProps } from './jsx/Row.js'
 export type { SpacerProps } from './jsx/Spacer.js'
 export type { TextProps } from './jsx/Text.js'
+export type { TimerProps } from './jsx/Timer.js'
 export {
   getFastRefreshHub,
   isAndroidEnv,
