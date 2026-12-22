@@ -33,8 +33,8 @@ public struct VoltraDynamicWidgetServerUpdateProvider: TimelineProvider {
     VoltraClientWidgetEntry(date: Date(), widgetId: widgetId, bundleReady: false)
   }
 
-  public func getSnapshot(in _: Context, completion: @escaping (VoltraClientWidgetEntry) -> Void) {
-    Task { completion(await localEntry(configuration: [:])) }
+  public func getSnapshot(in context: Context, completion: @escaping (VoltraClientWidgetEntry) -> Void) {
+    Task { completion(await localEntry(configuration: [:], isPreview: context.isPreview)) }
   }
 
   public func getTimeline(in context: Context, completion: @escaping (Timeline<VoltraClientWidgetEntry>) -> Void) {
@@ -121,8 +121,8 @@ public struct VoltraDynamicWidgetServerUpdateProvider: TimelineProvider {
   /// The entry a widget renders from: the bundle, the configuration, and how the last fetch went.
   /// The props themselves are read by the view from the same slot `updateDynamicWidget` writes, so
   /// the render path does not know where they came from.
-  private func localEntry(configuration: [String: String]) async -> VoltraClientWidgetEntry {
-    let entry = await VoltraClientWidgetProvider.loadEntry(widgetId: widgetId, configuration: configuration)
+  private func localEntry(configuration: [String: String], isPreview: Bool = false) async -> VoltraClientWidgetEntry {
+    let entry = await VoltraClientWidgetProvider.loadEntry(widgetId: widgetId, configuration: configuration, isPreview: isPreview)
 
     return entry.withServerUpdate(DynamicWidgetServerPropsStore().status(for: scope(for: configuration)).toJSON())
   }

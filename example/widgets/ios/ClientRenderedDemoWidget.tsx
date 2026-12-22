@@ -20,7 +20,8 @@ export default function ClientRenderedDemoWidget(
 ) {
   // ▼ EDIT THIS LITERAL TO TEST HOT RELOAD ▼
   const hotReloadMarker = 'edit me'
-  const headline = props.headline ?? 'No headline yet'
+  // The widget gallery gets sample content; a placed widget without props says so.
+  const headline = props.headline ?? (env.isPreview ? 'Sample headline' : 'No headline yet')
   const unreadCount = props.unreadCount ?? 0
 
   const date = env.date ? new Date(env.date) : new Date()
@@ -71,6 +72,10 @@ export default function ClientRenderedDemoWidget(
       <Voltra.HStack spacing={4}>
         <Voltra.Text style={labelStyle}>family:</Voltra.Text>
         <Voltra.Text style={valueStyle}>{env.widgetFamily ?? '?'}</Voltra.Text>
+      </Voltra.HStack>
+      <Voltra.HStack spacing={4}>
+        <Voltra.Text style={labelStyle}>preview:</Voltra.Text>
+        <Voltra.Text style={valueStyle}>{String(env.isPreview ?? '?')}</Voltra.Text>
       </Voltra.HStack>
       <Voltra.HStack spacing={4}>
         <Voltra.Text style={labelStyle}>scheme:</Voltra.Text>

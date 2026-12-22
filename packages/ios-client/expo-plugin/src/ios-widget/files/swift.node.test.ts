@@ -184,6 +184,25 @@ describe('generateWidgetBundleSwift — AppIntent configuration', () => {
     expect(swift).toContain('["label": configuration.label]')
   })
 
+  it('passes the gallery flag (env.isPreview) from the snapshot only, never from the timeline', () => {
+    for (const widget of [
+      configurableWidget,
+      {
+        ...configurableWidget,
+        serverUpdate: { url: 'https://example.com/weather', intervalMinutes: 15, refresh: false },
+      },
+    ]) {
+      const swift = __test__.generateWidgetBundleSwift([widget])
+      expect(swift).toContain(
+        'func snapshot(for configuration: VoltraWidget_IosWeatherWidget_Intent, in context: Context)'
+      )
+      expect(swift).toContain(
+        'VoltraClientWidgetProvider.loadEntry(widgetId: widgetId, configuration: ["label": configuration.label], isPreview: context.isPreview)'
+      )
+      expect(swift.match(/isPreview:/g)).toHaveLength(1)
+    }
+  })
+
   it('emits VoltraDynamicWidgetServerUpdateProvider for a Dynamic Widget with a serverUpdate', () => {
     const swift = __test__.generateWidgetBundleSwift([
       {

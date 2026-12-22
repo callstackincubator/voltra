@@ -26,6 +26,7 @@ function buildPlaceholderEnv(voltraVersion: string): Record<string, unknown> {
   return {
     date: Date.now(),
     widgetFamily: '200x200',
+    isPreview: false,
     colorScheme: 'light',
     locale: 'en-US',
     preferredLanguages: ['en-US'],

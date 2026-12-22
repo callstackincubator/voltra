@@ -602,8 +602,8 @@ ${intentDecl}    @available(iOS 17.0, *)
         VoltraClientWidgetEntry(date: Date(), widgetId: widgetId, bundleReady: false, configuration: ${defaultDict})
       }
 
-      func snapshot(for configuration: ${intentName}, in _: Context) async -> VoltraClientWidgetEntry {
-        await VoltraClientWidgetProvider.loadEntry(widgetId: widgetId, configuration: ${configuredDict})
+      func snapshot(for configuration: ${intentName}, in context: Context) async -> VoltraClientWidgetEntry {
+        await VoltraClientWidgetProvider.loadEntry(widgetId: widgetId, configuration: ${configuredDict}, isPreview: context.isPreview)
       }
 
       func timeline(for configuration: ${intentName}, in context: Context) async -> Timeline<VoltraClientWidgetEntry> {

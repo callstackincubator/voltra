@@ -31,6 +31,13 @@ export type WidgetEnvironment<TConfig extends Record<string, unknown> | undefine
    * renders again when the user resizes it. */
   widgetFamily: string
 
+  /** `true` only when iOS draws the widget for the widget gallery (WidgetKit's
+   * `context.isPreview`), so the widget can show sample content there instead of an empty
+   * state. `false` for every placed widget, and always `false` on Android, whose widget picker
+   * shows a static preview instead of rendering the widget. Not part of `configuration`, so it
+   * is never sent to a widget server. */
+  isPreview: boolean
+
   /** Current color scheme of the widget's environment. May be `undefined` if the platform
    * doesn't expose it (rare). */
   colorScheme?: 'light' | 'dark'

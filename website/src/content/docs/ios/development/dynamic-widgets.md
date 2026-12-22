@@ -8,6 +8,7 @@ Dynamic Widgets run their entry component on-device and can react to both app-su
 That means your Dynamic Widget can react to:
 
 - `env.widgetFamily`
+- `env.isPreview`, `true` when the widget is drawn in the widget gallery (see [Sample content in the widget gallery](#sample-content-in-the-widget-gallery))
 - `env.colorScheme`
 - `env.locale`, `env.preferredLanguages`, `env.hourCycle`, `env.timeZone` and the other [locale fields](/ios/development/localization)
 - `env.widgetRenderingMode`
@@ -189,6 +190,26 @@ Each future time becomes an entry in the widget's timeline, and the entry compon
 List the times at which the content actually changes, not one per minute: past times are ignored and at most 120 are kept, which keeps the timeline WidgetKit stores small, and the next reload builds a new one anyway. For a countdown or a clock, use [`Timer`](/ios/components/status#timer), which ticks on its own. Anything other than an array of `Date`s or epoch milliseconds throws and is logged, and the widget still renders without the extra times. Props arrive as JSON, so turn ISO date strings into `Date`s first, and filter out missing values before returning.
 
 WidgetKit may render an upcoming entry ahead of its time. Such a render is not kept as the last good render, so a later render failure never falls back to content from the future.
+
+## Sample content in the widget gallery
+
+When someone browses the widget gallery, iOS draws your widget with `env.isPreview` set to `true`. Every placed widget is drawn with `false`. Use it to show sample content in the gallery instead of an empty state, for example on a widget whose props arrive from a server:
+
+```tsx
+export default function OrderWidget(props: OrderProps, env: WidgetEnvironment) {
+  const order = props.order ?? (env.isPreview ? SAMPLE_ORDER : undefined)
+
+  if (!order) {
+    return <Voltra.Text>No active order</Voltra.Text>
+  }
+
+  return <Voltra.Text>{order.status}</Voltra.Text>
+}
+```
+
+`env.isPreview` is not part of `env.configuration`, so a [server-driven widget](#fetching-props-from-a-server) never sends it to your server, and the gallery never fetches.
+
+Until the gallery's render is ready, and if it fails in a release build, the gallery shows the placeholder instead: the view Voltra renders at build time by calling your entry with empty props, with `env.isPreview` set to `false`. That placeholder is also what a placed widget shows before its first render, so it cannot carry gallery-only content. A gallery render is never kept as the [last good render](#when-a-render-fails), so sample content never stands in for a placed widget's failed render.
 
 ## When a render fails
 
