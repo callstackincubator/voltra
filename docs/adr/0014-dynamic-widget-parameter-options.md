@@ -102,6 +102,20 @@ set choices before the first placement.
 On iOS the parameter becomes an `AppEntity` whose `EntityQuery` lists the
 stored choices, so the Edit Widget sheet shows them as a picker.
 
+While a placement has no choice, the sheet shows the parameter's `title` as
+its value as well, since the query's `defaultResult()` is the first choice and
+there is none before the app sets them. iOS also appears to ask for
+`defaultResult()` only when the app is installed or updated, and to reuse that
+answer for placements added later, so a default that names a real choice can
+outlive it. A parameter can declare a `placeholder` (a plain string or a
+locale map, collected for `Localizable.strings` as
+`voltra_widget_<id>_param_<name>_placeholder`) to cover both. With one,
+`defaultResult()` is an entity with the id `""` titled with the placeholder,
+and `entities(for:)` returns it for `""`, so the sheet keeps showing it. The
+widget resolves `""` like a missing value: to the first choice, as above.
+Widgets that share an `entityName` must declare the same placeholder, because
+the entity is generated once. Without a placeholder nothing changes.
+
 On Android a placement's value is written with
 `setWidgetInstanceConfiguration` (ADR 0006). A native picker launched from
 `android:configure` and long-press Reconfigure is left to its own proposal: it

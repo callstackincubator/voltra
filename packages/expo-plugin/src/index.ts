@@ -62,5 +62,6 @@ export {
   collectWidgetConfigurationStrings,
   validateWidgetConfigurationCopy,
   widgetParameterOptionKey,
+  widgetParameterPlaceholderKey,
   widgetParameterTitleKey,
 } from './widgetConfiguration'

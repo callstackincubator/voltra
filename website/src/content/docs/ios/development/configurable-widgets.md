@@ -20,6 +20,7 @@ Each parameter has:
 - `title`: label shown in the Edit Widget sheet, as a plain string or a locale map
 - `default`: code-defined starting value before the user changes anything
 - `dynamicOptions` (optional): `true` to pick from values the app sets at runtime. See [Choices the app sets at runtime](#choices-the-app-sets-at-runtime).
+- `placeholder` (optional, with `dynamicOptions`): what the Edit Widget sheet shows while nothing is picked, as a plain string or a locale map.
 - `options` (optional): fixed values to pick from, each with a `value` and a `title`. The sheet shows a picker with the titles instead of a free-text field, and `env.configuration` receives the `value`. `default` must be one of the values; without a `default`, the first option is used.
 
 ## How to use it
@@ -133,7 +134,20 @@ The choices are stored in the App Group, so this needs `groupIdentifier`. Settin
 - A placement whose choice is no longer listed falls back to the first choice.
 - With no choices, `env.configuration.team` is `""`. Use that to ask the user to set something up in the app.
 
-Choice titles come from the app, so they are not translated by Voltra. The parameter `title` still is.
+Until the user picks a choice, the Edit Widget sheet shows the parameter's `title` as its value too, so the row reads "Team  Team". Set a `placeholder`, as a plain string or a locale map, to show something else there:
+
+```json
+{
+  "name": "team",
+  "title": "Team",
+  "dynamicOptions": true,
+  "placeholder": { "en": "Choose a team", "pl": "Wybierz drużynę" }
+}
+```
+
+The placeholder only changes the sheet. A placement that shows it still gets the first choice in `env.configuration`, and `title` still names the row.
+
+Choice titles come from the app, so they are not translated by Voltra. The parameter `title` and `placeholder` still are.
 
 For a server-driven widget, each placement's choice is sent on its request in `configuration`, so the server can answer each one with its own data. See [Per-instance requests](/ios/development/server-driven-widgets#per-instance-requests).
 

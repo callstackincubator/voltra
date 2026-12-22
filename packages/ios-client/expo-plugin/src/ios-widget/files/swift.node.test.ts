@@ -306,6 +306,61 @@ describe('generateWidgetBundleSwift — AppIntent configuration', () => {
     expect(swift).toContain('configuration: ["masjid": ""])')
   })
 
+  it('shows a placeholder entity while nothing is picked, and resolves it to the first choice', () => {
+    const swift = __test__.generateWidgetBundleSwift([
+      {
+        ...configurableWidget,
+        id: 'masjid_times',
+        appIntent: {
+          parameters: [
+            {
+              name: 'masjid',
+              title: 'Masjid',
+              dynamicOptions: true,
+              placeholder: { en: 'Choose a masjid', ms: 'Pilih masjid' },
+            },
+          ],
+        },
+      },
+    ])
+
+    expect(swift).toContain(
+      'VoltraWidget_masjid_times_masjid_Choice(id: "", title: String(localized: "voltra_widget_masjid_times_param_masjid_placeholder"))'
+    )
+    expect(swift).toContain('func defaultResult() async -> VoltraWidget_masjid_times_masjid_Choice? { placeholder() }')
+    expect(swift).toContain('([placeholder()] + choices()).filter { identifiers.contains($0.id) }')
+    expect(swift).toContain(
+      'func suggestedEntities() async throws -> [VoltraWidget_masjid_times_masjid_Choice] { choices() }'
+    )
+    expect(swift).toContain(
+      '["masjid": ((configuration.masjid?.id).flatMap { $0.isEmpty ? nil : $0 } ?? VoltraWidget_masjid_times_masjid_ChoiceQuery().fallbackValue())]'
+    )
+    // The row is still named by the title.
+    expect(swift).toMatch(/@Parameter\(title: "Masjid"\)\s*var masjid: VoltraWidget_masjid_times_masjid_Choice\?/)
+  })
+
+  it('compiles a plain-string placeholder in as-is and leaves widgets without one unchanged', () => {
+    const swift = __test__.generateWidgetBundleSwift([
+      {
+        ...configurableWidget,
+        id: 'with',
+        appIntent: {
+          parameters: [{ name: 'masjid', title: 'Masjid', dynamicOptions: true, placeholder: 'Choose a masjid' }],
+        },
+      },
+      {
+        ...configurableWidget,
+        id: 'without',
+        appIntent: { parameters: [{ name: 'masjid', title: 'Masjid', dynamicOptions: true }] },
+      },
+    ])
+
+    expect(swift).toContain('VoltraWidget_with_masjid_Choice(id: "", title: String(localized: "Choose a masjid"))')
+    expect(swift).toContain('func defaultResult() async -> VoltraWidget_without_masjid_Choice? { choices().first }')
+    expect(swift).toContain('(configuration.masjid?.id ?? VoltraWidget_without_masjid_ChoiceQuery().fallbackValue())')
+    expect(swift.split('private func placeholder()').length - 1).toBe(1)
+  })
+
   it('names the intent and entity after a pre-Voltra widget, generating each once for widgets that share them', () => {
     const appIntent = {
       intentName: 'SelectMasjidConfigurationAppIntent',

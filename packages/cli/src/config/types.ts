@@ -151,6 +151,11 @@ export interface IOSWidgetAppIntentParameter {
    * `options`. The first one is the default, so a `default` cannot be declared alongside it.
    */
   dynamicOptions?: boolean
+  /**
+   * What the Edit Widget sheet shows as a `dynamicOptions` parameter's value while nothing is
+   * picked. The widget still gets the first choice in `env.configuration`.
+   */
+  placeholder?: WidgetLabel
 }
 
 export interface IOSWidgetAppIntentConfig {
