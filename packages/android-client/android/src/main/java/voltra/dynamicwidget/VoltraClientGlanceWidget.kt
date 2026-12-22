@@ -148,6 +148,8 @@ class VoltraClientGlanceWidget(
                 JSONObject()
                     .put("date", System.currentTimeMillis())
                     .put("widgetFamily", family)
+                    // The launcher's widget picker shows a static preview, never this render.
+                    .put("isPreview", false)
                     .put("colorScheme", colorScheme)
                     .put("configuration", configObject)
                     .put("build", build)

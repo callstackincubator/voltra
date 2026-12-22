@@ -43,6 +43,7 @@ describe('prerenderClientRenderedWidgets', () => {
           return {
             source: 'entry',
             widgetFamily: env.widgetFamily,
+            isPreview: env.isPreview,
             hasProps: typeof props === 'object',
             voltraVersion: env.build.voltraVersion,
           }
@@ -65,6 +66,7 @@ describe('prerenderClientRenderedWidgets', () => {
       expect(renderVoltraVariantToJson).toHaveBeenCalledTimes(1)
       expect(result.get('dynamic_widget')?.get('__default')).toContain('"source":"entry"')
       expect(result.get('dynamic_widget')?.get('__default')).toContain('"widgetFamily":"systemMedium"')
+      expect(result.get('dynamic_widget')?.get('__default')).toContain('"isPreview":false')
       expect(result.get('dynamic_widget')?.get('__default')).toContain('"voltraVersion":"9.8.7"')
     } finally {
       cleanup()

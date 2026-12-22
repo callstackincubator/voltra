@@ -161,6 +161,8 @@ When the launcher reports more than one size for a placement (for example portra
 
 The placeholder shown before the first on-device render is rendered at build time with `env.widgetFamily` set to `"200x200"`.
 
+`env.isPreview` is always `false` on Android: the launcher's widget picker shows the preview image or layout you declare rather than drawing the widget. See [Widget Picker Previews](/android/api/widget-sizing-and-previews#widget-picker-previews).
+
 ## Update Dynamic Widget props
 
 Call `updateAndroidDynamicWidget` from your app. The object is serialized, persisted, and passed as the first argument to the entry component on each subsequent render. The update re-renders every installed instance with the matching Dynamic Widget id.

@@ -1012,8 +1012,8 @@ function generateClientAppIntentWidgetCode(
     `    VoltraClientWidgetEntry(date: Date(), widgetId: widgetId, bundleReady: false, configuration: ${defaultDictionary})`,
     '  }',
     '',
-    `  func snapshot(for configuration: ${intentName}, in _: Context) async -> VoltraClientWidgetEntry {`,
-    `    await VoltraClientWidgetProvider.loadEntry(widgetId: widgetId, configuration: ${configuredDictionary})`,
+    `  func snapshot(for configuration: ${intentName}, in context: Context) async -> VoltraClientWidgetEntry {`,
+    `    await VoltraClientWidgetProvider.loadEntry(widgetId: widgetId, configuration: ${configuredDictionary}, isPreview: context.isPreview)`,
     '  }',
     '',
     `  func timeline(for configuration: ${intentName}, in context: Context) async -> Timeline<VoltraClientWidgetEntry> {`,
@@ -1343,6 +1343,7 @@ async function prerenderClientRenderedWidgets(
   const placeholderEnv = {
     date: Date.now(),
     widgetFamily: 'systemMedium',
+    isPreview: false,
     colorScheme: 'light',
     locale: 'en-US',
     preferredLanguages: ['en-US'],

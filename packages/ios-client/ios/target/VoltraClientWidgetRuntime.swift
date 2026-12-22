@@ -50,6 +50,9 @@ public struct VoltraClientWidgetEntry: TimelineEntry {
   /// is the thing that knows the fetch outcome, and WidgetKit re-renders archived entries in a
   /// fresh process.
   public let serverUpdateJSON: String?
+  /// WidgetKit's `context.isPreview` from the snapshot that made this entry → `env.isPreview`.
+  /// `true` only for the widget gallery; timelines and placeholders are always `false`.
+  public let isPreview: Bool
 
   public init(
     date: Date,
@@ -58,7 +61,8 @@ public struct VoltraClientWidgetEntry: TimelineEntry {
     failure: DynamicWidgetRenderFailure? = nil,
     configuration: [String: String] = [:],
     bundleSource: String? = nil,
-    serverUpdateJSON: String? = nil
+    serverUpdateJSON: String? = nil,
+    isPreview: Bool = false
   ) {
     self.date = date
     self.widgetId = widgetId
@@ -67,6 +71,7 @@ public struct VoltraClientWidgetEntry: TimelineEntry {
     self.configuration = configuration
     self.bundleSource = bundleSource
     self.serverUpdateJSON = serverUpdateJSON
+    self.isPreview = isPreview
   }
 
   /// The same entry, drawn at another date: WidgetKit shows it from `date` on, and the render sees
@@ -79,7 +84,8 @@ public struct VoltraClientWidgetEntry: TimelineEntry {
       failure: failure,
       configuration: configuration,
       bundleSource: bundleSource,
-      serverUpdateJSON: serverUpdateJSON
+      serverUpdateJSON: serverUpdateJSON,
+      isPreview: isPreview
     )
   }
 
@@ -92,7 +98,8 @@ public struct VoltraClientWidgetEntry: TimelineEntry {
       failure: failure,
       configuration: configuration,
       bundleSource: bundleSource,
-      serverUpdateJSON: serverUpdateJSON
+      serverUpdateJSON: serverUpdateJSON,
+      isPreview: isPreview
     )
   }
 }
@@ -134,13 +141,13 @@ public struct VoltraClientWidgetProvider: TimelineProvider {
     VoltraClientWidgetEntry(date: Date(), widgetId: widgetId, bundleReady: false)
   }
 
-  public func getSnapshot(in _: Context, completion: @escaping (VoltraClientWidgetEntry) -> Void) {
-    Task { completion(await loadBundleEntry()) }
+  public func getSnapshot(in context: Context, completion: @escaping (VoltraClientWidgetEntry) -> Void) {
+    Task { completion(await VoltraClientWidgetProvider.loadEntry(widgetId: widgetId, configuration: [:], isPreview: context.isPreview)) }
   }
 
   public func getTimeline(in _: Context, completion: @escaping (Timeline<VoltraClientWidgetEntry>) -> Void) {
     Task {
-      let entry = await loadBundleEntry()
+      let entry = await VoltraClientWidgetProvider.loadEntry(widgetId: widgetId, configuration: [:])
       completion(Timeline(entries: VoltraClientWidgetProvider.timelineEntries(from: entry), policy: .never))
     }
   }
@@ -165,14 +172,14 @@ public struct VoltraClientWidgetProvider: TimelineProvider {
     return [entry] + upcomingDates.map { entry.at($0) }
   }
 
-  private func loadBundleEntry() async -> VoltraClientWidgetEntry {
-    await VoltraClientWidgetProvider.loadEntry(widgetId: widgetId, configuration: [:])
-  }
-
   /// Fetch + evaluate the widget bundle and build an entry. Shared by this `TimelineProvider` and
   /// the plugin-generated `AppIntentTimelineProvider`s (which pass the user-configured params as
-  /// `configuration`).
-  public static func loadEntry(widgetId: String, configuration: [String: String]) async -> VoltraClientWidgetEntry {
+  /// `configuration`). `isPreview` is `context.isPreview` from a snapshot, `false` everywhere else.
+  public static func loadEntry(
+    widgetId: String,
+    configuration: [String: String],
+    isPreview: Bool = false
+  ) async -> VoltraClientWidgetEntry {
     let date = Date()
 
     let source: String
@@ -184,7 +191,8 @@ public struct VoltraClientWidgetProvider: TimelineProvider {
         widgetId: widgetId,
         bundleReady: false,
         failure: DynamicWidgetRenderFailure(stage: .bundle, message: error.localizedDescription),
-        configuration: configuration
+        configuration: configuration,
+        isPreview: isPreview
       )
     }
 
@@ -194,7 +202,8 @@ public struct VoltraClientWidgetProvider: TimelineProvider {
         widgetId: widgetId,
         bundleReady: false,
         failure: failure,
-        configuration: configuration
+        configuration: configuration,
+        isPreview: isPreview
       )
     }
     return VoltraClientWidgetEntry(
@@ -202,7 +211,8 @@ public struct VoltraClientWidgetProvider: TimelineProvider {
       widgetId: widgetId,
       bundleReady: true,
       configuration: configuration,
-      bundleSource: source
+      bundleSource: source,
+      isPreview: isPreview
     )
   }
 }
@@ -297,6 +307,7 @@ public enum VoltraClientWidgetEnvBuilder {
   public static func build(
     date: Date,
     widgetFamily: WidgetFamily,
+    isPreview: Bool = false,
     colorScheme: ColorScheme?,
     widgetRenderingMode: WidgetRenderingMode,
     showsWidgetContainerBackground: Bool,
@@ -358,6 +369,7 @@ public enum VoltraClientWidgetEnvBuilder {
     {
       "date": \(timestampMs),
       "widgetFamily": \(jsonString(familyString(widgetFamily))),
+      "isPreview": \(isPreview),
       "colorScheme": \(jsonString(schemeString(colorScheme))),
       \(localeEnvironment.jsonFields),
       "widgetRenderingMode": \(jsonString(renderingModeString(widgetRenderingMode))),
@@ -490,6 +502,7 @@ public struct VoltraClientWidgetContentView: View {
     let envJSON = VoltraClientWidgetEnvBuilder.build(
       date: entry.date,
       widgetFamily: widgetFamily,
+      isPreview: entry.isPreview,
       colorScheme: colorScheme,
       widgetRenderingMode: widgetRenderingMode,
       showsWidgetContainerBackground: showsWidgetContainerBackground,
@@ -529,8 +542,9 @@ public struct VoltraClientWidgetContentView: View {
     }
     // Written in every build so dev runs exercise the path; only release reads it back. WidgetKit
     // may render an upcoming timeline entry ahead of its date, and that must not become the
-    // fallback a later failure shows before its time.
-    if entry.date <= Date() {
+    // fallback a later failure shows before its time. A gallery render may show sample content, so
+    // it must not become a placed widget's fallback either.
+    if entry.date <= Date(), !entry.isPreview {
       DynamicWidgetLastGoodStore.shared?.write(resolved, for: renderKey)
     }
     return .success(node)
