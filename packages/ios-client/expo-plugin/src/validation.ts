@@ -112,11 +112,11 @@ function isSwiftTypeName(value: unknown): boolean {
  * Widgets share an intent or entity by naming it the same, and the Swift generator emits each name
  * once, from the first widget that uses it (`claimSwiftType`). So a name has to mean one type: a
  * shared intent the same parameters, and no name two kinds of type. A shared entity's choices are
- * stored under its name, so it needs nothing more.
+ * stored under its name; its placeholder decides how every widget reads it, so that must match too.
  */
 function validateSharedSwiftTypeNames(widgets: IOSWidgetConfig[]): void {
   const intents = new Map<string, { widgetId: string; parameters: AppIntentParameter[] }>()
-  const entities = new Set<string>()
+  const entities = new Map<string, { widgetId: string; placeholder: AppIntentParameter['placeholder'] }>()
 
   for (const widget of widgets) {
     const { intentName, parameters = [] } = widget.appIntent ?? {}
@@ -140,14 +140,23 @@ function validateSharedSwiftTypeNames(widgets: IOSWidgetConfig[]): void {
       }
     }
 
-    for (const { entityName } of parameters) {
-      if (entityName !== undefined) {
-        entities.add(entityName)
+    for (const { entityName, placeholder } of parameters) {
+      if (entityName === undefined) {
+        continue
+      }
+      const first = entities.get(entityName)
+      if (first && !isDeepStrictEqual(first.placeholder, placeholder)) {
+        throw new Error(
+          `Widgets '${first.widgetId}' and '${widget.id}' share entityName '${entityName}', so they must declare the same placeholder`
+        )
+      }
+      if (!first) {
+        entities.set(entityName, { widgetId: widget.id, placeholder })
       }
     }
   }
 
-  for (const entityName of entities) {
+  for (const entityName of entities.keys()) {
     const query = `${entityName}Query`
     if (intents.has(entityName) || intents.has(query) || entities.has(query)) {
       throw new Error(

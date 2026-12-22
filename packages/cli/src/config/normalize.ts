@@ -423,6 +423,13 @@ function normalizeIOSAppIntent(
     assertOptionalString(parameter.default, `${parameterContext}.default`)
     const dynamicOptions = normalizeDynamicOptions(parameter, parameterContext)
     const options = normalizeParameterOptions(parameter.options, parameter.default, parameterContext)
+    if (parameter.placeholder !== undefined && !dynamicOptions) {
+      throw new VoltraConfigNormalizationError(`${parameterContext}.placeholder needs dynamicOptions`)
+    }
+    const placeholder =
+      parameter.placeholder === undefined
+        ? undefined
+        : normalizeLabel(parameter.placeholder, `${parameterContext}.placeholder`)
 
     if (seenNames.has(name)) {
       throw new VoltraConfigNormalizationError(`${context}.parameters contains duplicate name '${name}'`)
@@ -436,6 +443,7 @@ function normalizeIOSAppIntent(
       default: parameter.default,
       ...(options ? { options } : {}),
       ...(dynamicOptions ? { dynamicOptions } : {}),
+      ...(placeholder ? { placeholder } : {}),
     }
   })
 

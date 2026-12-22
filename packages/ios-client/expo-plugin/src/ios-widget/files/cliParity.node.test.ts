@@ -34,6 +34,18 @@ const dynamic = (id: string, extra: Extra = {}): DetectedIOSWidget => ({
 
 const serverUpdate = { serverUpdate: { url: 'https://example.com/widget', intervalMinutes: 30, refresh: false } }
 const dynamicOptions = { appIntent: { parameters: [{ name: 'team', title: 'Team', dynamicOptions: true }] } }
+const placeholder = {
+  appIntent: {
+    parameters: [
+      {
+        name: 'team',
+        title: 'Team',
+        dynamicOptions: true,
+        placeholder: { en: 'Choose a team', pl: 'Wybierz drużynę' },
+      },
+    ],
+  },
+}
 const localizedOptions = {
   appIntent: {
     parameters: [
@@ -59,6 +71,7 @@ describe('widget bundle generators', () => {
       'a configurable widget with dynamicOptions and serverUpdate',
       [dynamic('cfg', { ...dynamicOptions, ...serverUpdate })],
     ],
+    ['a dynamicOptions parameter with a placeholder', [dynamic('cfg', placeholder)]],
     [
       'server-rendered, plain Dynamic and configurable widgets together',
       [serverRendered('weather'), dynamic('plain'), dynamic('cfg', dynamicOptions)],

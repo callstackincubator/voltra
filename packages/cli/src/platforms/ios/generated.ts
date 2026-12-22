@@ -527,6 +527,9 @@ function collectWidgetConfigurationStrings(
   const strings: Array<{ key: string; label: WidgetLabel }> = []
   for (const parameter of widget.appIntent?.parameters ?? []) {
     strings.push({ key: widgetParameterTitleKey(widget.id, parameter.name), label: parameter.title })
+    if (parameter.placeholder !== undefined) {
+      strings.push({ key: widgetParameterPlaceholderKey(widget.id, parameter.name), label: parameter.placeholder })
+    }
     for (const option of parameter.options ?? []) {
       strings.push({ key: widgetParameterOptionKey(widget.id, parameter.name, option.value), label: option.title })
     }
@@ -536,6 +539,10 @@ function collectWidgetConfigurationStrings(
 
 function widgetParameterTitleKey(widgetId: string, parameterName: string): string {
   return `voltra_widget_${widgetId}_param_${parameterName}_title`
+}
+
+function widgetParameterPlaceholderKey(widgetId: string, parameterName: string): string {
+  return `voltra_widget_${widgetId}_param_${parameterName}_placeholder`
 }
 
 function widgetParameterOptionKey(widgetId: string, parameterName: string, optionValue: string): string {
@@ -1091,14 +1098,15 @@ function dynamicOptionEntityName(widgetId: string, parameter: IOSWidgetAppIntent
 /**
  * The configured value of a parameter, as env.configuration receives it. An entity parameter has no
  * code default: it is nil until the user picks, and when the picked choice is no longer offered, so
- * both fall back to the first choice.
+ * both fall back to the first choice. So does a placeholder's "".
  */
 function configuredValueExpression(widgetId: string, parameter: IOSWidgetAppIntentParameter): string {
   if (hasDynamicOptions(parameter)) {
-    return `(configuration.${parameter.name}?.id ?? ${dynamicOptionEntityName(
-      widgetId,
-      parameter
-    )}Query().fallbackValue())`
+    const id =
+      parameter.placeholder === undefined
+        ? `configuration.${parameter.name}?.id`
+        : `(configuration.${parameter.name}?.id).flatMap { $0.isEmpty ? nil : $0 }`
+    return `(${id} ?? ${dynamicOptionEntityName(widgetId, parameter)}Query().fallbackValue())`
   }
   return `configuration.${parameter.name}${hasParameterOptions(parameter) ? '.rawValue' : ''}`
 }
@@ -1160,12 +1168,17 @@ function generateParameterOptionEnum(widgetId: string, parameter: IOSWidgetAppIn
 /**
  * A `dynamicOptions` parameter lists choices the app sets at runtime with `setWidgetParameterOptions`,
  * so it becomes an `AppEntity` whose query reads them from the App Group. The first choice is the
- * default, and a placement whose choice went away falls back to it. Mirrors
+ * default, and a placement whose choice went away falls back to it. With a `placeholder`, the default
+ * is an entity with the id `""` that the widget resolves to the first choice. Mirrors
  * `generateDynamicOptionEntity` in `@use-voltra/ios-client`'s Expo plugin.
  */
 function generateDynamicOptionEntity(widgetId: string, parameter: IOSWidgetAppIntentParameter): string {
   const entityName = dynamicOptionEntityName(widgetId, parameter)
   const typeTitle = sheetStringLiteral(parameter.title, widgetParameterTitleKey(widgetId, parameter.name))
+  const placeholder =
+    parameter.placeholder === undefined
+      ? undefined
+      : sheetStringLiteral(parameter.placeholder, widgetParameterPlaceholderKey(widgetId, parameter.name))
 
   return [
     '@available(iOS 17.0, *)',
@@ -1182,16 +1195,26 @@ function generateDynamicOptionEntity(widgetId: string, parameter: IOSWidgetAppIn
     '@available(iOS 17.0, *)',
     `struct ${entityName}Query: EntityQuery {`,
     `  func entities(for identifiers: [String]) async throws -> [${entityName}] {`,
-    '    choices().filter { identifiers.contains($0.id) }',
+    placeholder
+      ? '    ([placeholder()] + choices()).filter { identifiers.contains($0.id) }'
+      : '    choices().filter { identifiers.contains($0.id) }',
     '  }',
     '',
     `  func suggestedEntities() async throws -> [${entityName}] { choices() }`,
     '',
-    `  func defaultResult() async -> ${entityName}? { choices().first }`,
+    `  func defaultResult() async -> ${entityName}? { ${placeholder ? 'placeholder()' : 'choices().first'} }`,
     '',
     '  /// The value a placement gets when its choice is gone, or "" when there are no choices.',
     '  func fallbackValue() -> String { choices().first?.id ?? "" }',
     '',
+    ...(placeholder
+      ? [
+          `  private func placeholder() -> ${entityName} {`,
+          `    ${entityName}(id: "", title: String(localized: ${placeholder}))`,
+          '  }',
+          '',
+        ]
+      : []),
     `  private func choices() -> [${entityName}] {`,
     `    VoltraWidgetDefaults.widgetParameterOptions(widgetId: ${JSON.stringify(widgetId)}, parameter: ${JSON.stringify(
       parameter.name

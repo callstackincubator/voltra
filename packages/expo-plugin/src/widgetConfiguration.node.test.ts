@@ -27,6 +27,21 @@ describe('collectWidgetConfigurationStrings', () => {
     ])
   })
 
+  it('lists a placeholder under its own key, after the title', () => {
+    const dynamic = {
+      id: 'w',
+      appIntent: {
+        parameters: [
+          { name: 'city', title: 'City', dynamicOptions: true, placeholder: { en: 'Choose', de: 'Wählen' } },
+        ],
+      },
+    }
+    expect(collectWidgetConfigurationStrings(dynamic)).toEqual([
+      { key: 'voltra_widget_w_param_city_title', label: 'City' },
+      { key: 'voltra_widget_w_param_city_placeholder', label: { en: 'Choose', de: 'Wählen' } },
+    ])
+  })
+
   it('sanitises every key segment with the given function', () => {
     const android = (value: string) => value.toLowerCase().replace(/[^a-z0-9_]/g, '_')
     expect(collectWidgetConfigurationStrings(widget, android).map(({ key }) => key)).toContain(
@@ -61,6 +76,25 @@ describe('validateWidgetConfigurationCopy', () => {
   it('accepts dynamicOptions, whose choices the app sets at runtime', () => {
     const dynamic = { id: 'w', appIntent: { parameters: [{ name: 'masjid', title: 'Masjid', dynamicOptions: true }] } }
     expect(() => validateWidgetConfigurationCopy(dynamic, { requireParameterTitle: true })).not.toThrow()
+  })
+
+  it('validates a placeholder like a title, and only with dynamicOptions', () => {
+    const withParameter = (parameter: Record<string, unknown>) =>
+      ({ id: 'w', appIntent: { parameters: [{ name: 'city', title: 'City', ...parameter }] } } as never)
+    const validate = (parameter: Record<string, unknown>) => () =>
+      validateWidgetConfigurationCopy(withParameter(parameter), { requireParameterTitle: true })
+
+    expect(validate({ dynamicOptions: true, placeholder: 'Choose a city' })).not.toThrow()
+    expect(validate({ dynamicOptions: true, placeholder: { en: 'Choose', de: 'Wählen' } })).not.toThrow()
+    expect(validate({ dynamicOptions: true, placeholder: ' ' })).toThrow(
+      "appIntent parameter 'city' placeholder is required"
+    )
+    expect(validate({ dynamicOptions: true, placeholder: 3 })).toThrow(
+      "appIntent parameter 'city' placeholder must be a string or a locale map"
+    )
+    expect(validate({ placeholder: 'Choose a city' })).toThrow(
+      "appIntent parameter 'city' placeholder needs dynamicOptions"
+    )
   })
 
   it('rejects dynamicOptions alongside options or a default, and a non-boolean dynamicOptions', () => {

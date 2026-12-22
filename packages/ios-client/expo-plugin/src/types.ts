@@ -45,6 +45,12 @@ export interface AppIntentParameter {
    */
   dynamicOptions?: boolean
   /**
+   * What the Edit Widget sheet shows as a `dynamicOptions` parameter's value while nothing is
+   * picked, as a plain string or a locale map. Without it, iOS shows the `title` there too. The
+   * widget still gets the first choice in `env.configuration`.
+   */
+  placeholder?: WidgetLabel
+  /**
    * Swift type name of the `AppEntity` generated for a `dynamicOptions` parameter. Defaults to
    * `VoltraWidget_<id>_<name>_Choice`. iOS saves a placed widget's choice under this name, so naming
    * it after the entity of a widget the app shipped before Voltra keeps those choices.

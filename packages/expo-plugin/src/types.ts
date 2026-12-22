@@ -77,6 +77,7 @@ export interface WidgetConfigurationParameter {
   default?: string
   options?: WidgetConfigurationOption[]
   dynamicOptions?: boolean
+  placeholder?: WidgetLabel
 }
 
 /** The widget fields that carry configuration-sheet copy. */

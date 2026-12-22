@@ -263,6 +263,26 @@ describe('dynamicOptions parameters', () => {
     assert.ok(swift.includes('init(masjid: VoltraWidget_masjid_times_masjid_Choice?) {'))
   })
 
+  test('writes a locale-mapped placeholder to Localizable.strings', async () => {
+    const fs = await import('node:fs')
+    const os = await import('node:os')
+    const path = await import('node:path')
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'voltra-cli-placeholder-'))
+    const placeholder = { en: 'Choose a masjid', pl: 'Wybierz meczet' }
+    const widget = {
+      ...masjidTimes,
+      appIntent: { parameters: [{ name: 'masjid', title: 'Masjid', dynamicOptions: true, placeholder }] },
+    }
+    try {
+      assert.deepEqual(__test__.resolveExtensionLocalizations([], [widget]), ['en', 'pl'])
+      await __test__.generateLocalizableStrings(root, path.join(root, 'Ext'), ['en', 'pl'], [widget])
+      const polish = fs.readFileSync(path.join(root, 'Ext', 'pl.lproj', 'Localizable.strings'), 'utf8')
+      assert.ok(polish.includes('"voltra_widget_masjid_times_param_masjid_placeholder" = "Wybierz meczet";'))
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   test('keys a locale-mapped title and mixes with other parameters', () => {
     const swift = __test__.generateWidgetBundleSwift([
       {

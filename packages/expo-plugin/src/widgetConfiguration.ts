@@ -7,7 +7,7 @@ const PARAMETER_NAME_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/
 
 /**
  * A string the operating system shows while the user configures a widget (ADR 0009 §6): a
- * parameter title or an option label. `key` is the same on both platforms, apart from the
+ * parameter title, a placeholder or an option label. `key` is the same on both platforms, apart from the
  * resource-name sanitising Android needs.
  */
 export interface WidgetConfigurationString {
@@ -21,6 +21,14 @@ const identity: KeyPart = (value) => value
 
 export function widgetParameterTitleKey(widgetId: string, parameterName: string, part: KeyPart = identity): string {
   return `voltra_widget_${part(widgetId)}_param_${part(parameterName)}_title`
+}
+
+export function widgetParameterPlaceholderKey(
+  widgetId: string,
+  parameterName: string,
+  part: KeyPart = identity
+): string {
+  return `voltra_widget_${part(widgetId)}_param_${part(parameterName)}_placeholder`
 }
 
 export function widgetParameterOptionKey(
@@ -45,6 +53,12 @@ export function collectWidgetConfigurationStrings(
   for (const parameter of widget.appIntent?.parameters ?? []) {
     if (parameter.title !== undefined) {
       strings.push({ key: widgetParameterTitleKey(widget.id, parameter.name, part), label: parameter.title })
+    }
+    if (parameter.placeholder !== undefined) {
+      strings.push({
+        key: widgetParameterPlaceholderKey(widget.id, parameter.name, part),
+        label: parameter.placeholder,
+      })
     }
     for (const option of parameter.options ?? []) {
       strings.push({
@@ -74,8 +88,8 @@ export function collectLabelLocaleKeys(labels: Iterable<WidgetLabel | undefined>
 }
 
 /**
- * Validates `appIntent.parameters[]` (titles as plain strings or locale maps, and static
- * `options`).
+ * Validates `appIntent.parameters[]` (titles and placeholders as plain strings or locale maps,
+ * and static `options`).
  */
 export function validateWidgetConfigurationCopy(
   widget: WidgetConfigurationCopySource,
@@ -107,6 +121,7 @@ export function validateWidgetConfigurationCopy(
       default: defaultValue,
       options: parameterOptions,
       dynamicOptions,
+      placeholder,
     } = parameter as Record<string, unknown>
 
     if (typeof name !== 'string' || !name) {
@@ -136,6 +151,13 @@ export function validateWidgetConfigurationCopy(
 
     if (dynamicOptions !== undefined && typeof dynamicOptions !== 'boolean') {
       throw new Error(`Widget '${widgetId}': appIntent parameter '${name}' dynamicOptions must be a boolean`)
+    }
+    if (placeholder !== undefined) {
+      // Only an entity can stand in for "nothing picked yet"; static options always have a default.
+      if (dynamicOptions !== true) {
+        throw new Error(`Widget '${widgetId}': appIntent parameter '${name}' placeholder needs dynamicOptions`)
+      }
+      validateWidgetLabel(placeholder, widgetId, `appIntent parameter '${name}' placeholder`)
     }
     if (dynamicOptions === true) {
       // The app supplies the choices at runtime with setWidgetParameterOptions, and the first one is

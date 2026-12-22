@@ -313,6 +313,22 @@ describe('validateIOSConfigPluginProps', () => {
       )
     })
 
+    it('rejects widgets that share an entity with a different placeholder', () => {
+      const error = /share entityName 'FollowedMasjid', so they must declare the same placeholder/
+      const placeholder = { ...masjid, placeholder: 'Choose a masjid' }
+
+      expect(validate(widget('a', { parameters: [placeholder] }), widget('b', { parameters: [masjid] }))).toThrow(error)
+      expect(
+        validate(
+          widget('a', { parameters: [placeholder] }),
+          widget('b', { parameters: [{ ...placeholder, placeholder: 'Pick one' }] })
+        )
+      ).toThrow(error)
+      expect(
+        validate(widget('a', { parameters: [placeholder] }), widget('b', { parameters: [placeholder] }))
+      ).not.toThrow()
+    })
+
     it('accepts an entity shared by parameters with different names, since its choices are stored by entity name', () => {
       expect(
         validate(widget('a', { parameters: [masjid] }), widget('b', { parameters: [{ ...masjid, name: 'mosque' }] }))

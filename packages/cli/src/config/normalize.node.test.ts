@@ -156,6 +156,21 @@ describe('appIntent dynamicOptions', () => {
     assert.throws(() => normalizeAndroid({ name: 'team', dynamicOptions: 1 }), isError(pattern))
   })
 
+  test('passes a placeholder through on ios, and rejects one without dynamicOptions', () => {
+    const placeholder = { en: 'Choose a team', pl: 'Wybierz drużynę' }
+    const config = normalizeIOS({ name: 'team', title: 'Team', dynamicOptions: true, placeholder })
+
+    assert.deepEqual(config.ios?.widgets[0]?.appIntent?.parameters[0]?.placeholder, placeholder)
+    assert.throws(
+      () => normalizeIOS({ name: 'team', title: 'Team', placeholder: 'Choose a team' }),
+      isError(/appIntent\.parameters\[0\]\.placeholder needs dynamicOptions/)
+    )
+    assert.throws(
+      () => normalizeIOS({ name: 'team', title: 'Team', dynamicOptions: true, placeholder: '' }),
+      isError(/placeholder/)
+    )
+  })
+
   test('rejects dynamicOptions together with options or a default', () => {
     const pattern = /has dynamicOptions, so it cannot also declare options or a default/
     const options = [{ value: 'a', title: 'A' }]

@@ -112,6 +112,21 @@ describe('collectSheetStringsForLocale', () => {
       voltra_widget_weather_param_units_option_metric: 'Metric',
     })
   })
+
+  it('resolves a locale-mapped dynamicOptions placeholder', () => {
+    const scores = {
+      ...weather,
+      id: 'scores',
+      appIntent: {
+        parameters: [
+          { name: 'team', title: 'Team', dynamicOptions: true, placeholder: { en: 'Choose a team', pl: 'Wybierz' } },
+        ],
+      },
+    }
+    expect(collectSheetStringsForLocale([scores], 'pl')).toEqual({
+      voltra_widget_scores_param_team_placeholder: 'Wybierz',
+    })
+  })
 })
 
 describe('syncExtensionLocalizableStrings', () => {

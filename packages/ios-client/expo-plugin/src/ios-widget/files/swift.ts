@@ -8,6 +8,7 @@ import {
   prerenderWidgetState,
   widgetLabelEnglish,
   widgetParameterOptionKey,
+  widgetParameterPlaceholderKey,
   widgetParameterTitleKey,
   type PrerenderedWidgetStates,
   type WidgetLabel,
@@ -412,10 +413,17 @@ function claimSwiftType(emittedTypes: Set<string>, name: string): boolean {
  * `setWidgetParameterOptions`, so it becomes an `AppEntity` whose query reads them from the App
  * Group. The first choice is the default, and a placement whose choice went away falls back to it.
  * A named entity reads one set of choices, shared by every widget that declares it.
+ *
+ * With a `placeholder`, the default is an entity with the id `""` instead, so the sheet shows the
+ * placeholder while nothing is picked; the widget resolves `""` to the first choice.
  */
 function generateDynamicOptionEntity(widgetId: string, parameter: AppIntentParameter): string {
   const entityName = dynamicOptionEntityName(widgetId, parameter)
   const typeTitle = sheetStringLiteral(parameter.title, widgetParameterTitleKey(widgetId, parameter.name))
+  const placeholder =
+    parameter.placeholder === undefined
+      ? undefined
+      : sheetStringLiteral(parameter.placeholder, widgetParameterPlaceholderKey(widgetId, parameter.name))
 
   return [
     '@available(iOS 17.0, *)',
@@ -432,16 +440,26 @@ function generateDynamicOptionEntity(widgetId: string, parameter: AppIntentParam
     '@available(iOS 17.0, *)',
     `struct ${entityName}Query: EntityQuery {`,
     `  func entities(for identifiers: [String]) async throws -> [${entityName}] {`,
-    '    choices().filter { identifiers.contains($0.id) }',
+    placeholder
+      ? '    ([placeholder()] + choices()).filter { identifiers.contains($0.id) }'
+      : '    choices().filter { identifiers.contains($0.id) }',
     '  }',
     '',
     `  func suggestedEntities() async throws -> [${entityName}] { choices() }`,
     '',
-    `  func defaultResult() async -> ${entityName}? { choices().first }`,
+    `  func defaultResult() async -> ${entityName}? { ${placeholder ? 'placeholder()' : 'choices().first'} }`,
     '',
     '  /// The value a placement gets when its choice is gone, or "" when there are no choices.',
     '  func fallbackValue() -> String { choices().first?.id ?? "" }',
     '',
+    ...(placeholder
+      ? [
+          `  private func placeholder() -> ${entityName} {`,
+          `    ${entityName}(id: "", title: String(localized: ${placeholder}))`,
+          '  }',
+          '',
+        ]
+      : []),
     `  private func choices() -> [${entityName}] {`,
     parameter.entityName
       ? `    VoltraWidgetDefaults.entityParameterOptions(entityName: "${entityName}")`
@@ -534,10 +552,14 @@ function generateClientAppIntentWidgetCode(widget: DetectedIOSWidget, emittedTyp
   const parameterDefault = (p: AppIntentParameter) =>
     hasOptions(p) ? `.option${defaultOptionIndex(p)}` : swiftDefault(p)
   // An entity parameter has no code default: it is nil until the user picks, and when the picked
-  // choice is no longer offered, so both fall back to the first choice.
+  // choice is no longer offered, so both fall back to the first choice. So does a placeholder's "".
   const configuredValue = (p: AppIntentParameter) =>
     hasDynamicOptions(p)
-      ? `(configuration.${p.name}?.id ?? ${dynamicOptionEntityName(widget.id, p)}Query().fallbackValue())`
+      ? `(${
+          p.placeholder === undefined
+            ? `configuration.${p.name}?.id`
+            : `(configuration.${p.name}?.id).flatMap { $0.isEmpty ? nil : $0 }`
+        } ?? ${dynamicOptionEntityName(widget.id, p)}Query().fallbackValue())`
       : hasOptions(p)
       ? `configuration.${p.name}.rawValue`
       : `configuration.${p.name}`
