@@ -35,14 +35,22 @@ public enum WidgetServerEtagStore {
   public static func clear(_ scope: WidgetScope) {
     guard let defaults = defaults() else { return }
 
-    defaults.removeObject(forKey: etagKey(scope))
-    defaults.removeObject(forKey: urlKey(scope))
+    clear(scope, in: defaults)
   }
 
-  static func clear(widgetId: String, defaults storage: UserDefaults? = nil) {
-    guard let storage = storage ?? defaults() else { return }
-    let scope = WidgetScope.of(widgetId)
-    WidgetScope.clearStoredRecords(for: [etagKey(scope), urlKey(scope)], in: storage)
+  /// Clears the widget's record and those of the given instances (ADR 0007).
+  static func clear(widgetId: String, instanceKeys: Set<String>, defaults storage: UserDefaults? = nil) {
+    guard let defaults = storage ?? defaults() else { return }
+
+    clear(.of(widgetId), in: defaults)
+    for key in instanceKeys {
+      clear(.instance(id: widgetId, key: key), in: defaults)
+    }
+  }
+
+  private static func clear(_ scope: WidgetScope, in defaults: UserDefaults) {
+    defaults.removeObject(forKey: etagKey(scope))
+    defaults.removeObject(forKey: urlKey(scope))
   }
 
   private static func defaults() -> UserDefaults? {

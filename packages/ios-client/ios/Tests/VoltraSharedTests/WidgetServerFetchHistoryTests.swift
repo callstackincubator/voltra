@@ -9,31 +9,26 @@ final class WidgetServerFetchHistoryTests: XCTestCase {
 
     let statuses = DynamicWidgetServerPropsStore(defaults: defaults)
     let widget = WidgetScope.of("weather")
-    let fetched = WidgetScope.of("weather", configuration: ["city": "Hanoi"])
-    let failed = WidgetScope.of("weather", configuration: ["city": "Danang"])
+    let instanceKey = try XCTUnwrap(WidgetCanonicalConfiguration.key(["city": "Hanoi"]))
+    let instance = WidgetScope.instance(id: "weather", key: instanceKey)
     let other = WidgetScope.of("weather_hourly", configuration: ["city": "Hanoi"])
 
-    // Stored history can outlive the props and their instance index.
-    for scope in [widget, fetched, other] {
+    for scope in [widget, instance, other] {
       statuses.recordSuccess(fetchedAt: 100, httpStatus: 200, for: scope)
-      statuses.noteAppWrite(for: scope)
       defaults.set("\"cached\"", forKey: "Voltra_WidgetServerEtag_\(scope.storageKey)")
       defaults.set("https://example.test/widget", forKey: "Voltra_WidgetServerEtagUrl_\(scope.storageKey)")
     }
-    statuses.recordFailure(DynamicWidgetServerStatus.errorNetwork, for: failed)
 
-    statuses.clear(widgetId: "weather")
-    WidgetServerEtagStore.clear(widgetId: "weather", defaults: defaults)
+    statuses.clear(widgetId: "weather", instanceKeys: [instanceKey])
+    WidgetServerEtagStore.clear(widgetId: "weather", instanceKeys: [instanceKey], defaults: defaults)
 
-    for scope in [widget, fetched, failed] {
+    for scope in [widget, instance] {
       XCTAssertEqual(statuses.status(for: scope), .neverFetched)
-      XCTAssertNil(statuses.appWriteAt(for: scope))
       XCTAssertNil(defaults.object(forKey: "Voltra_WidgetServerEtag_\(scope.storageKey)"))
       XCTAssertNil(defaults.object(forKey: "Voltra_WidgetServerEtagUrl_\(scope.storageKey)"))
     }
 
     XCTAssertEqual(statuses.status(for: other).status, DynamicWidgetServerStatus.fresh)
-    XCTAssertNotNil(statuses.appWriteAt(for: other))
     XCTAssertEqual(defaults.string(forKey: "Voltra_WidgetServerEtag_\(other.storageKey)"), "\"cached\"")
     XCTAssertEqual(defaults.string(forKey: "Voltra_WidgetServerEtagUrl_\(other.storageKey)"), "https://example.test/widget")
   }

@@ -136,10 +136,12 @@ public struct DynamicWidgetServerPropsStore {
     defaults?.removeObject(forKey: appWriteKey(scope))
   }
 
-  func clear(widgetId: String) {
-    guard let defaults else { return }
-    let scope = WidgetScope.of(widgetId)
-    WidgetScope.clearStoredRecords(for: [key(scope), appWriteKey(scope)], in: defaults)
+  /// Clears the widget's record and those of the given instances (ADR 0007).
+  func clear(widgetId: String, instanceKeys: Set<String>) {
+    clear(.of(widgetId))
+    for key in instanceKeys {
+      clear(.instance(id: widgetId, key: key))
+    }
   }
 
   private func key(_ scope: WidgetScope) -> String {
