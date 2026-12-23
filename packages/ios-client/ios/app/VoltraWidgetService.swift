@@ -112,11 +112,12 @@ enum VoltraWidgetService {
     let propsStore = DynamicWidgetPropsStore()
 
     for widgetId in VoltraWidgetServer.serverDrivenWidgetIds {
-      let scope = WidgetScope.of(widgetId)
+      // Clearing the props also clears the instance index, so read it first.
+      let instanceKeys = propsStore.instanceKeys(for: widgetId)
 
       try? propsStore.clearDynamicWidgetProps(for: widgetId)
-      statuses.clear(scope)
-      WidgetServerEtagStore.clear(scope)
+      statuses.clear(widgetId: widgetId, instanceKeys: instanceKeys)
+      WidgetServerEtagStore.clear(widgetId: widgetId, instanceKeys: instanceKeys)
     }
   }
 
@@ -169,15 +170,16 @@ enum VoltraWidgetService {
     return WidgetServerUpdateSettingsJson.stringify(global)
   }
 
-  /// Drops one widget's runtime settings and its fetch history, for `clearWidget`.
+  /// Drops one widget's runtime settings and its fetch history, for `clearWidget`. Call this before
+  /// clearing the widget's props: the instance index must still exist here.
   static func clearWidgetServerState(for widgetId: String) {
     guard VoltraWidgetServer.isServerDriven(widgetId) else { return }
 
-    let scope = WidgetScope.of(widgetId)
+    let instanceKeys = DynamicWidgetPropsStore().instanceKeys(for: widgetId)
 
-    WidgetServerSettingsStore.clear(scope: scope)
-    WidgetServerEtagStore.clear(scope)
-    DynamicWidgetServerPropsStore().clear(scope)
+    WidgetServerSettingsStore.clear(scope: .of(widgetId))
+    WidgetServerEtagStore.clear(widgetId: widgetId, instanceKeys: instanceKeys)
+    DynamicWidgetServerPropsStore().clear(widgetId: widgetId, instanceKeys: instanceKeys)
   }
 
   // MARK: - Server credentials (deprecated)

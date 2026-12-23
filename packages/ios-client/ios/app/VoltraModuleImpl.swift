@@ -469,19 +469,21 @@ public class VoltraModuleImpl {
   }
 
   func clearWidget(widgetId: String) async {
+    // Reads the instance index, which removeAllData clears.
+    VoltraWidgetService.clearWidgetServerState(for: widgetId)
     VoltraWidgetService.removeAllData(for: widgetId)
     VoltraWidgetDefaults.removeParameterOptions(for: widgetId)
-    VoltraWidgetService.clearWidgetServerState(for: widgetId)
     VoltraWidgetService.reloadTimeline(for: widgetId)
   }
 
   func clearAllWidgets() async {
-    VoltraWidgetService.removeAllWidgets()
-    VoltraWidgetDefaults.removeParameterOptions(for: nil)
-
+    // Reads the instance index, which removeAllWidgets clears.
     for widgetId in VoltraWidgetServer.serverDrivenWidgetIds {
       VoltraWidgetService.clearWidgetServerState(for: widgetId)
     }
+
+    VoltraWidgetService.removeAllWidgets()
+    VoltraWidgetDefaults.removeParameterOptions(for: nil)
 
     VoltraWidgetService.reloadAllTimelines()
   }

@@ -136,6 +136,14 @@ public struct DynamicWidgetServerPropsStore {
     defaults?.removeObject(forKey: appWriteKey(scope))
   }
 
+  /// Clears the widget's record and those of the given instances (ADR 0007).
+  func clear(widgetId: String, instanceKeys: Set<String>) {
+    clear(.of(widgetId))
+    for key in instanceKeys {
+      clear(.instance(id: widgetId, key: key))
+    }
+  }
+
   private func key(_ scope: WidgetScope) -> String {
     "Voltra_DynamicWidgetServer_v1_\(scope.storageKey)"
   }
