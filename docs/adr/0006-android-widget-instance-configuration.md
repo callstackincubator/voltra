@@ -299,7 +299,8 @@ provider XML does not change.
   (#287 stack, third PR)._
 - The launcher's own edit gesture does nothing until the follow-up that wires
   `android:configure`. Until then the app is the only place to change a
-  placement's values.
+  placement's values. _Update: ADR 0015 adds an opt-in configuration screen
+  that the launcher's Reconfigure action opens on Android 12 and newer._
 - ADR 0002's instance work can build on this store: the key already carries
   both the widget id and the placement, which is the shape a `WidgetScope`
   instance case needs.

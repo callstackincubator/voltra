@@ -27,4 +27,5 @@ export * from './Toggle.js'
 export * from './View.js'
 export * from './VStack.js'
 export * from './ZStack.js'
-export * as modifiers from '../modifiers/index.js'
+import * as modifiers from '../modifiers/index.js'
+export { modifiers }

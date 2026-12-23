@@ -75,6 +75,10 @@ async function ensureSingleInfoPlist(
   // Widgets that pin a custom WidgetKit kind, so VoltraWidgetKind can map ids to kinds and back.
   setOrDeleteVoltraKey(infoPlist, 'Voltra_WidgetKinds', iosWidgetKindOverrides(ios.widgets))
 
+  // Every Dynamic Widget with its dynamicOptions parameter names, so setWidgetParameterOptions can
+  // reject an unknown widget, a payload widget or an undeclared parameter before storing anything.
+  setOrDeleteVoltraKey(infoPlist, 'Voltra_DynamicWidgetParameters', dynamicWidgetParameterNames(ios.widgets))
+
   // Every server-driven widget gets an interval, so this dictionary's keys are the set of
   // server-driven widget ids the runtime settings store validates against. A URL is written only
   // when app.json set one; otherwise the app supplies it with setWidgetServerUpdate.
@@ -347,4 +351,20 @@ function getErrorMessage(error: unknown): string {
 
 function createInfoPlistError(message: string): IOSInfoPlistMutationError {
   return new IOSInfoPlistMutationError(message)
+}
+
+/** `{ widgetId: [dynamicOptions parameter names] }` for every widget with an `entry`, or undefined. */
+export function dynamicWidgetParameterNames(
+  widgets: ResolvedVoltraIOSConfig['widgets']
+): Record<string, string[]> | undefined {
+  const dynamicWidgets = widgets.filter((widget) => widget.entry !== undefined)
+  if (dynamicWidgets.length === 0) {
+    return undefined
+  }
+  return Object.fromEntries(
+    dynamicWidgets.map((widget) => [
+      widget.id,
+      (widget.appIntent?.parameters ?? []).filter((p) => p.dynamicOptions === true).map((p) => p.name),
+    ])
+  )
 }

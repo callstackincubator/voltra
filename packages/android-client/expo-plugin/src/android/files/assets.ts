@@ -6,6 +6,7 @@ import { MAX_IMAGE_SIZE_BYTES, logger } from '@use-voltra/expo-plugin'
 
 import { DEFAULT_ANDROID_USER_IMAGES_PATH } from '../../constants'
 import type { AndroidWidgetConfig } from '../../types'
+import { androidWidgetResourceId } from '../resourceName'
 
 export interface GenerateAndroidAssetsOptions {
   platformProjectRoot: string
@@ -272,7 +273,7 @@ async function copyPreviewImagesToAndroid(
 
     // Generate drawable resource name
     const ext = path.extname(widget.previewImage).toLowerCase()
-    const drawableName = `voltra_widget_${widget.id}_preview`
+    const drawableName = `voltra_widget_${androidWidgetResourceId(widget.id)}_preview`
     const destinationPath = path.join(drawablePath, `${drawableName}${ext}`)
 
     // Copy file

@@ -1,5 +1,49 @@
 # @use-voltra/android-client
 
+## 2.9.1
+
+### Patch Changes
+
+- fd4eb92: On Android, the widget configuration screen now starts the redraw and waits for the widget to draw (up to 3 seconds) while it is still in the foreground, so a device that holds back an app's background work should no longer delay it. This is meant to fix a widget showing its old values for a long time after saving, and "Metro unreachable" appearing in debug builds when the delayed redraw finally ran.
+  - @use-voltra/android@2.9.1
+  - @use-voltra/compiler@2.9.1
+  - @use-voltra/expo-plugin@2.9.1
+
+## 2.9.0
+
+### Patch Changes
+
+- 5f561c4: Android widgets with a preview image no longer fail to build when the widget id contains uppercase letters, such as `WeatherWidget`. The Gradle build used to stop in `mergeDebugResources` with "'W' is not a valid file-based resource name character". Run `npx expo prebuild --clean` to fix an existing project. A plain `expo prebuild` leaves the old file in place.
+- f31e90e: Apps built with the React Native CLI no longer get Expo installed as a peer dependency. Expo is still used, and still needs to be installed, in Expo projects.
+- Updated dependencies [b856d09]
+- Updated dependencies [f31e90e]
+  - @use-voltra/android@2.9.0
+  - @use-voltra/expo-plugin@2.9.0
+  - @use-voltra/compiler@2.9.0
+
+## 2.8.1
+
+### Patch Changes
+
+- @use-voltra/android@2.8.1
+- @use-voltra/compiler@2.8.1
+- @use-voltra/expo-plugin@2.8.1
+
+## 2.8.0
+
+### Minor Changes
+
+- 364f925: Any Dynamic Widget on Android, server-driven or not, can export `timeline(props)` from its entry to redraw at known times between props updates, using one inexact `AlarmManager.RTC` alarm per placement, so a schedule changes within 10 minutes of each time instead of waiting for the next props update. The alarm is scheduled from the props whether or not the render succeeds, and a widget without the export costs nothing extra.
+- fe98621: An Android Dynamic Widget can set `configurationScreen: true` to let users change a placement's `appIntent` values from the launcher's Reconfigure action on Android 12 and newer. The screen lists every parameter (fixed `options`, `dynamicOptions` choices from `setWidgetParameterOptions`, and free text) and saves the changes as that placement's own values, like `setWidgetInstanceConfiguration`. Adding the widget does not open it, and below Android 12 nothing changes. Voltra Apply stops with an error if a widget sets it.
+- dae6f07: Let an Android Dynamic Widget parameter take its choices from the app at runtime with `setWidgetParameterOptions` (`dynamicOptions: true`). As on iOS, a placement with no value, or a value no longer offered, uses the first choice, and a parameter with no choices is `""`. `setWidgetParameterOptions` rejects payload-driven widgets, unknown widgets, parameters not declared with `dynamicOptions`, and empty or duplicate values, and `clearAndroidWidget` and `clearAllAndroidWidgets` also remove the stored choices.
+
+### Patch Changes
+
+- Updated dependencies [aa001c6]
+  - @use-voltra/expo-plugin@2.8.0
+  - @use-voltra/android@2.8.0
+  - @use-voltra/compiler@2.8.0
+
 ## 2.7.1
 
 ### Patch Changes

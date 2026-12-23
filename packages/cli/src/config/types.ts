@@ -44,6 +44,11 @@ export interface AndroidWidgetAppIntentParameter {
   default?: string
   /** Fixed values to pick from, written to voltra_widgets.xml for a configuration UI. */
   options?: WidgetConfigurationOption[]
+  /**
+   * The app sets the values to pick from at runtime with `setWidgetParameterOptions`, in place of
+   * `options`. The first one is the default, so a `default` cannot be declared alongside it.
+   */
+  dynamicOptions?: boolean
 }
 
 export interface AndroidWidgetAppIntentConfig {
@@ -104,6 +109,11 @@ export interface AndroidWidgetConfig {
   previewLayout?: string
   /** Dynamic Widget configuration parameters surfaced to env.configuration. */
   appIntent?: AndroidWidgetAppIntentConfig
+  /**
+   * Adds a Reconfigure screen to the widget's long-press menu on Android 12 and newer, listing
+   * every `appIntent` parameter. Needs `entry` and at least one parameter.
+   */
+  configurationScreen?: boolean
 }
 
 export type IOSWidgetFamily =
@@ -136,6 +146,11 @@ export interface IOSWidgetAppIntentParameter {
   default?: string
   /** Fixed values the Edit Widget sheet offers as a picker instead of a free-text field. */
   options?: WidgetConfigurationOption[]
+  /**
+   * The app sets the values to pick from at runtime with `setWidgetParameterOptions`, in place of
+   * `options`. The first one is the default, so a `default` cannot be declared alongside it.
+   */
+  dynamicOptions?: boolean
 }
 
 export interface IOSWidgetAppIntentConfig {

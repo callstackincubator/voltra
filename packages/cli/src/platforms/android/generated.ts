@@ -9,6 +9,8 @@ import { ensureDirectory, pathExists, readTextFile, writeTextFile } from '../../
 import { normalizeRelativePath, toRelativePath } from '../../fs/path'
 import { VoltraCliError } from '../../reporting/summary'
 import { createDynamicWidgetBuildInfo, createGeneratedWidgetModuleLoader } from '../shared/widgetModule'
+import { CONFIGURE_ACTIVITY_NAME } from './manifest'
+import { androidResourceSegment } from './resourceName'
 import { androidWidgetSizingAttributes, androidWidgetSizingWarnings } from './widgetSizing'
 
 import type { WidgetModuleLoader } from '@use-voltra/compiler'
@@ -30,6 +32,9 @@ const LOCALIZED_INITIAL_STATE_KEY = '__voltraLocales'
 const DEFAULT_WIDGET_LOCALE_QUALIFIER = 'en'
 const ANDROID_DYNAMIC_WIDGET_MANIFEST_PATH = path.join('.voltra', 'manifest.android.json')
 const ANDROID_WIDGET_CONFIG_DEFAULTS_PATH = path.join('assets', 'voltra', 'widget_config_defaults.json')
+const ANDROID_WIDGET_DYNAMIC_PARAMETERS_PATH = path.join('assets', 'voltra', 'widget_dynamic_parameters.json')
+const ANDROID_WIDGET_CONFIGURATION_SCREENS_PATH = path.join('assets', 'voltra', 'widget_configuration_screens.json')
+const ANDROID_WIDGET_KEEP_PATH = path.join('res', 'raw', 'voltra_keep.xml')
 const ANDROID_WIDGET_SERVER_DEFAULTS_PATH = path.join('assets', 'voltra', 'widget_server_defaults.json')
 
 export interface GenerateAndroidFilesOptions {
@@ -129,6 +134,20 @@ export async function generateAndroidFiles(options: GenerateAndroidFilesOptions)
     mergeSingleResult(configDefaultsResult, changes, generatedFiles)
   }
 
+  const dynamicParametersResult = await generateAndroidDynamicParameters(projectRoot, resourceRoot, detectedWidgets)
+  if (dynamicParametersResult) {
+    mergeSingleResult(dynamicParametersResult, changes, generatedFiles)
+  }
+
+  const configurationScreensResults = await generateAndroidConfigurationScreens(
+    projectRoot,
+    resourceRoot,
+    detectedWidgets
+  )
+  for (const result of configurationScreensResults) {
+    mergeSingleResult(result, changes, generatedFiles)
+  }
+
   const serverDefaultsResult = await generateAndroidServerDefaults(projectRoot, resourceRoot, detectedWidgets)
   if (serverDefaultsResult) {
     mergeSingleResult(serverDefaultsResult, changes, generatedFiles)
@@ -177,6 +196,8 @@ async function generateAndroidXmlFiles(
   const generatedFiles = new Set<string>()
   const warnings: string[] = []
   const xmlDir = path.join(resourceRoot, 'res', 'xml')
+  // Android 12+ copies of the widget info that declare the configuration screen (ADR 0015).
+  const xmlV31Dir = path.join(resourceRoot, 'res', 'xml-v31')
   const layoutDir = path.join(resourceRoot, 'res', 'layout')
   const valuesDir = path.join(resourceRoot, 'res', 'values')
 
@@ -229,16 +250,24 @@ async function generateAndroidXmlFiles(
   )
 
   for (const widget of widgets) {
-    const widgetInfoPath = path.join(xmlDir, `voltra_widget_${widget.id}_info.xml`)
-    const widgetInfoContent = generateWidgetInfoXml(
-      widget,
-      widget.previewImage ? getPreviewImageResourceName(widget) : undefined,
-      previewLayoutMap.get(widget.id)
-    )
+    const widgetInfoPath = path.join(xmlDir, `voltra_widget_${androidResourceSegment(widget.id)}_info.xml`)
+    const previewImageResourceName = widget.previewImage ? getPreviewImageResourceName(widget) : undefined
+    const previewLayoutResourceName = previewLayoutMap.get(widget.id)
+    const widgetInfoContent = generateWidgetInfoXml(widget, previewImageResourceName, previewLayoutResourceName)
     const widgetInfoResult = await writeGeneratedTextFile(projectRoot, widgetInfoPath, widgetInfoContent)
     pushChange(changes, widgetInfoResult.change)
     generatedFiles.add(widgetInfoResult.relativePath)
     warnings.push(...androidWidgetSizingWarnings(widget, widget.id))
+
+    if (widget.configurationScreen === true) {
+      const widgetInfoV31Result = await writeGeneratedTextFile(
+        projectRoot,
+        path.join(xmlV31Dir, path.basename(widgetInfoPath)),
+        generateWidgetInfoXml(widget, previewImageResourceName, previewLayoutResourceName, true)
+      )
+      pushChange(changes, widgetInfoV31Result.change)
+      generatedFiles.add(widgetInfoV31Result.relativePath)
+    }
   }
 
   return {
@@ -259,7 +288,7 @@ async function generatePreviewLayouts(
   const previewLayoutMap = new Map<string, string>()
 
   for (const widget of widgets) {
-    const layoutResourceName = `voltra_widget_${widget.id}_preview`
+    const layoutResourceName = `voltra_widget_${androidResourceSegment(widget.id)}_preview`
     const layoutFilePath = path.join(layoutDir, `${layoutResourceName}.xml`)
 
     if (widget.previewLayout) {
@@ -704,6 +733,74 @@ async function generateAndroidConfigDefaults(
 }
 
 /**
+ * Lists the `dynamicOptions` parameter names per widget. `setWidgetParameterOptions` rejects a
+ * parameter that is not in this file. Not written when no widget declares one, so a later run
+ * without `dynamicOptions` stops generating it and the stale file is removed.
+ */
+async function generateAndroidDynamicParameters(
+  projectRoot: string,
+  resourceRoot: string,
+  widgets: DetectedAndroidWidget[]
+): Promise<GeneratedFileResult | undefined> {
+  const dynamicParameters = createWidgetDynamicParameters(widgets)
+
+  if (Object.keys(dynamicParameters).length === 0) {
+    return undefined
+  }
+
+  return writeGeneratedTextFile(
+    projectRoot,
+    path.join(resourceRoot, ANDROID_WIDGET_DYNAMIC_PARAMETERS_PATH),
+    `${JSON.stringify(dynamicParameters, null, 2)}\n`
+  )
+}
+
+/**
+ * The parameters each opted-in widget's configuration screen lists, with the string resource names
+ * of their titles and options, which the activity looks up at runtime (ADR 0015). Same file as the
+ * Expo plugin writes. Not written while no widget opts in, so a later run without `configurationScreen`
+ * removes it, and `res/raw/voltra_keep.xml` with it.
+ */
+async function generateAndroidConfigurationScreens(
+  projectRoot: string,
+  resourceRoot: string,
+  widgets: DetectedAndroidWidget[]
+): Promise<GeneratedFileResult[]> {
+  const screens = createConfigurationScreens(widgets)
+
+  if (Object.keys(screens).length === 0) {
+    return []
+  }
+
+  const screensResult = await writeGeneratedTextFile(
+    projectRoot,
+    path.join(resourceRoot, ANDROID_WIDGET_CONFIGURATION_SCREENS_PATH),
+    `${JSON.stringify(screens, null, 2)}\n`
+  )
+
+  // Resource shrinking cannot see the screen reads these strings by name, so keep exactly them.
+  const names = Object.values(screens).flatMap((parameters) =>
+    parameters.flatMap((parameter) => [
+      ...(parameter.title !== undefined ? [parameter.title] : []),
+      ...(parameter.options ?? []).map((option) => option.title),
+    ])
+  )
+
+  if (names.length === 0) {
+    return [screensResult]
+  }
+
+  const keep = names.map((name) => `@string/${name}`).join(',')
+  const keepResult = await writeGeneratedTextFile(
+    projectRoot,
+    path.join(resourceRoot, ANDROID_WIDGET_KEEP_PATH),
+    `<?xml version="1.0" encoding="utf-8"?>\n<resources xmlns:tools="http://schemas.android.com/tools"\n    tools:keep="${keep}" />\n`
+  )
+
+  return [screensResult, keepResult]
+}
+
+/**
  * Emits the build-time `serverUpdate` defaults the runtime settings resolver reads as its lowest
  * layer.
  *
@@ -779,6 +876,59 @@ function createWidgetConfigDefaults(widgets: DetectedAndroidWidget[]): WidgetCon
   }
 
   return defaults
+}
+
+interface ConfigurationScreenParameter {
+  name: string
+  title?: string
+  options?: { value: string; title: string }[]
+  dynamicOptions?: true
+}
+
+function createConfigurationScreens(widgets: DetectedAndroidWidget[]): Record<string, ConfigurationScreenParameter[]> {
+  const screens: Record<string, ConfigurationScreenParameter[]> = {}
+
+  for (const widget of widgets) {
+    if (!widget.clientRendered || widget.configurationScreen !== true) {
+      continue
+    }
+
+    screens[widget.id] = (widget.appIntent?.parameters ?? []).map((parameter) => {
+      return {
+        name: parameter.name,
+        ...(parameter.title !== undefined && { title: parameterTitleKey(widget.id, parameter.name) }),
+        ...(parameter.options !== undefined && {
+          options: parameter.options.map((option) => ({
+            value: option.value,
+            title: parameterOptionKey(widget.id, parameter.name, option.value),
+          })),
+        }),
+        ...(parameter.dynamicOptions === true && { dynamicOptions: true as const }),
+      }
+    })
+  }
+
+  return screens
+}
+
+function createWidgetDynamicParameters(widgets: DetectedAndroidWidget[]): Record<string, string[]> {
+  const dynamicParameters: Record<string, string[]> = {}
+
+  for (const widget of widgets) {
+    if (!widget.clientRendered) {
+      continue
+    }
+
+    const names = (widget.appIntent?.parameters ?? [])
+      .filter((parameter) => parameter.dynamicOptions === true)
+      .map((parameter) => parameter.name)
+
+    if (names.length > 0) {
+      dynamicParameters[widget.id] = names
+    }
+  }
+
+  return dynamicParameters
 }
 
 function createProjectRequire(projectRoot: string): NodeRequire {
@@ -1115,26 +1265,37 @@ function generateWidgetReceiverContent(widget: DetectedAndroidWidget, packageNam
 function generateWidgetInfoXml(
   widget: NormalizedAndroidWidgetConfig,
   previewImageResourceName?: string,
-  previewLayoutResourceName?: string
+  previewLayoutResourceName?: string,
+  withConfigurationScreen = false
 ): string {
   const resizeMode = widget.resizeMode ?? 'horizontal|vertical'
   const widgetCategory = widget.widgetCategory ?? 'home_screen'
-  const lines = [
+  const attributes = [
+    ...androidWidgetSizingAttributes(widget),
+    'android:updatePeriodMillis="0"',
+    'android:initialLayout="@layout/voltra_widget_placeholder"',
+    `android:resizeMode="${resizeMode}"`,
+    `android:widgetCategory="${widgetCategory}"`,
+    `android:description="@string/voltra_widget_${androidResourceSegment(widget.id)}_description"${
+      previewImageResourceName ? ` android:previewImage="@drawable/${previewImageResourceName}"` : ''
+    }${previewLayoutResourceName ? ` android:previewLayout="@layout/${previewLayoutResourceName}"` : ''}`,
+    // `configuration_optional` keeps the screen from opening on every add, so only Android 12+ gets it.
+    ...(withConfigurationScreen
+      ? [
+          `android:configure="${CONFIGURE_ACTIVITY_NAME}"`,
+          'android:widgetFeatures="reconfigurable|configuration_optional"',
+        ]
+      : []),
+  ]
+  attributes[attributes.length - 1] += '>'
+
+  return [
     '<?xml version="1.0" encoding="utf-8"?>',
     '<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"',
-    ...androidWidgetSizingAttributes(widget).map((attribute) => `    ${attribute}`),
-    '    android:updatePeriodMillis="0"',
-    '    android:initialLayout="@layout/voltra_widget_placeholder"',
-    `    android:resizeMode="${resizeMode}"`,
-    `    android:widgetCategory="${widgetCategory}"`,
-    `    android:description="@string/voltra_widget_${widget.id}_description"${
-      previewImageResourceName ? ` android:previewImage="@drawable/${previewImageResourceName}"` : ''
-    }${previewLayoutResourceName ? ` android:previewLayout="@layout/${previewLayoutResourceName}"` : ''}>`,
+    ...attributes.map((attribute) => `    ${attribute}`),
     '</appwidget-provider>',
     '',
-  ]
-
-  return lines.join('\n')
+  ].join('\n')
 }
 
 function generatePlaceholderLayoutXml(): string {
@@ -1166,7 +1327,7 @@ function generateAutoImagePreviewLayout(widgetId: string, drawableResourceName: 
     '        android:layout_height="match_parent"',
     `        android:src="@drawable/${drawableResourceName}"`,
     '        android:scaleType="centerCrop"',
-    `        android:contentDescription="@string/voltra_widget_${widgetId}_description" />`,
+    `        android:contentDescription="@string/voltra_widget_${androidResourceSegment(widgetId)}_description" />`,
     '</FrameLayout>',
     '',
   ].join('\n')
@@ -1189,9 +1350,10 @@ function generateWidgetStringsXml(widgets: NormalizedAndroidWidgetConfig[], loca
             resolveConfigurationLabel(configurationLabel, localeKey)
           )}</string>`
       )
-      return `    <string name="voltra_widget_${widget.id}_label">${label}</string>\n    <string name="voltra_widget_${
-        widget.id
-      }_description">${description}</string>${configurationEntries.join('')}`
+      const resId = androidResourceSegment(widget.id)
+      return `    <string name="voltra_widget_${resId}_label">${label}</string>\n    <string name="voltra_widget_${resId}_description">${description}</string>${configurationEntries.join(
+        ''
+      )}`
     })
     .join('\n')
 
@@ -1205,9 +1367,18 @@ function generateWidgetStringsXml(widgets: NormalizedAndroidWidgetConfig[], loca
   ].join('\n')
 }
 
-/** Android resource names allow only `[a-z0-9_]`; mirrors the Expo plugin's `androidWidgetResourceId`. */
-function androidResourceSegment(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9_]/g, '_')
+/**
+ * The one place the string names are built. The configuration screen looks them up by the names in
+ * `widget_configuration_screens.json`, so they must match the ones written to `voltra_widgets.xml`.
+ */
+function parameterTitleKey(widgetId: string, parameterName: string): string {
+  return `voltra_widget_${androidResourceSegment(widgetId)}_param_${androidResourceSegment(parameterName)}_title`
+}
+
+function parameterOptionKey(widgetId: string, parameterName: string, optionValue: string): string {
+  return `voltra_widget_${androidResourceSegment(widgetId)}_param_${androidResourceSegment(
+    parameterName
+  )}_option_${androidResourceSegment(optionValue)}`
 }
 
 /**
@@ -1217,16 +1388,14 @@ function androidResourceSegment(value: string): string {
 function collectWidgetConfigurationStrings(
   widget: NormalizedAndroidWidgetConfig
 ): Array<{ key: string; label: WidgetLabel }> {
-  const id = androidResourceSegment(widget.id)
   const strings: Array<{ key: string; label: WidgetLabel }> = []
   for (const parameter of widget.appIntent?.parameters ?? []) {
-    const name = androidResourceSegment(parameter.name)
     if (parameter.title !== undefined) {
-      strings.push({ key: `voltra_widget_${id}_param_${name}_title`, label: parameter.title })
+      strings.push({ key: parameterTitleKey(widget.id, parameter.name), label: parameter.title })
     }
     for (const option of parameter.options ?? []) {
       strings.push({
-        key: `voltra_widget_${id}_param_${name}_option_${androidResourceSegment(option.value)}`,
+        key: parameterOptionKey(widget.id, parameter.name, option.value),
         label: option.title,
       })
     }
@@ -1391,7 +1560,7 @@ function sanitizeDrawableName(filePath: string): string {
 }
 
 function getPreviewImageResourceName(widget: Pick<NormalizedAndroidWidgetConfig, 'id'>): string {
-  return `voltra_widget_${widget.id}_preview`
+  return `voltra_widget_${androidResourceSegment(widget.id)}_preview`
 }
 
 function assertValidWidgetId(widgetId: string): void {

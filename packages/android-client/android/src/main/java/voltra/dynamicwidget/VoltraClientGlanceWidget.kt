@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
@@ -244,6 +245,12 @@ class VoltraClientGlanceWidget(
         val scope = placementScope(widgetId, configuration, appWidgetId)
         val dynamicWidgetRenderInput = currentDynamicWidgetRenderInput(context, widgetId, scope)
 
+        val bundleState = DynamicWidgetBundleRecord.get(widgetId)
+        // The dates depend only on the props, so a failed render does not stop later redraws.
+        if (bundleState is DynamicWidgetBundleState.Ready) {
+            DynamicWidgetTimelineAlarm.schedule(context, widgetId, appWidgetId, dynamicWidgetRenderInput.propsJson)
+        }
+
         val lastGoodStore = remember { DynamicWidgetLastGoodStore(context) }
         // The prerendered placeholder covers first paint and a release widget that never rendered.
         val shown =
@@ -252,12 +259,15 @@ class VoltraClientGlanceWidget(
                 appWidgetId = appWidgetId,
                 family = widgetFamily(size),
                 isDev = isDynamicWidgetDev(context),
-                bundleState = DynamicWidgetBundleRecord.get(widgetId),
+                bundleState = bundleState,
                 render = { renderNode(context, size, configuration, dynamicWidgetRenderInput) },
                 lastGoodStore = lastGoodStore,
                 parseNode = ::parseNode,
                 placeholder = { placeholderNode(context) },
             )
+        // Tells a configuration screen waiting on this placement that it has drawn (ADR 0015).
+        SideEffect { appWidgetId?.let(DynamicWidgetRenderSignal::rendered) }
+
         when (shown) {
             is DynamicWidgetShownContent.Node -> GlanceFactory(widgetId, null, null, size).Render(shown.node)
             is DynamicWidgetShownContent.DevError -> DynamicWidgetDevErrorView(widgetId, shown.failure)

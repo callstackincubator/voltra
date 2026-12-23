@@ -1,5 +1,30 @@
 # @use-voltra/ios
 
+## 2.9.1
+
+### Patch Changes
+
+- @use-voltra/core@2.9.1
+
+## 2.9.0
+
+### Patch Changes
+
+- b856d09: Since 2.4.0, apps built with the React Native CLI failed to bundle with "Export namespace should be first transformed by `@babel/plugin-transform-export-namespace-from`". They now bundle without it, and no extra Babel plugin is needed. Expo apps were not affected.
+  - @use-voltra/core@2.9.0
+
+## 2.8.1
+
+### Patch Changes
+
+- @use-voltra/core@2.8.1
+
+## 2.8.0
+
+### Patch Changes
+
+- @use-voltra/core@2.8.0
+
 ## 2.7.1
 
 ### Patch Changes

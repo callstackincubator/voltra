@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'util'
+
 import {
   validateHomeScreenWidgetId,
   validateInitialStatePath,
@@ -11,7 +13,13 @@ import { iosServerUpdateRules } from './ios/serverUpdate'
 import { getDynamicLiveActivityAttributesType } from '@use-voltra/expo-plugin'
 
 import { widgetKind } from './constants'
-import type { IOSConfigPluginProps, IOSDynamicLiveActivityConfig, IOSWidgetConfig, IOSWidgetFamily } from './types'
+import type {
+  AppIntentParameter,
+  IOSConfigPluginProps,
+  IOSDynamicLiveActivityConfig,
+  IOSWidgetConfig,
+  IOSWidgetFamily,
+} from './types'
 
 const VALID_FAMILIES: Set<IOSWidgetFamily> = new Set([
   'systemSmall',
@@ -23,6 +31,11 @@ const VALID_FAMILIES: Set<IOSWidgetFamily> = new Set([
   'accessoryInline',
 ])
 const DYNAMIC_LIVE_ACTIVITY_ID_PATTERN = /^[a-zA-Z0-9_]+$/
+const SWIFT_TYPE_NAME_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/
+// The Swift compiler rejects keywords and names that clash with the types the generated Swift uses;
+// names starting with `Voltra` are Voltra's own generated and runtime types.
+const SWIFT_TYPE_NAME_RULE =
+  "must start with a letter or underscore, contain only letters, digits and underscores, and not start with 'Voltra'"
 
 export function validateIOSDynamicLiveActivityConfig(
   liveActivity: IOSDynamicLiveActivityConfig,
@@ -57,6 +70,7 @@ export function validateIOSWidgetConfig(widget: IOSWidgetConfig, projectRoot?: s
 
   validateWidgetServerUpdate(widget.serverUpdate, widget.id, iosServerUpdateRules(widget))
   validateWidgetConfigurationCopy(widget, { requireParameterTitle: true })
+  validateAppIntentTypeNames(widget)
 
   if (widget.supportedFamilies) {
     if (!Array.isArray(widget.supportedFamilies)) {
@@ -70,6 +84,75 @@ export function validateIOSWidgetConfig(widget: IOSWidgetConfig, projectRoot?: s
             `Valid families are: ${Array.from(VALID_FAMILIES).join(', ')}`
         )
       }
+    }
+  }
+}
+
+/** `intentName` and `entityName` become Swift type names in the generated widget extension. */
+function validateAppIntentTypeNames(widget: IOSWidgetConfig): void {
+  const { intentName, parameters = [] } = widget.appIntent ?? {}
+  if (intentName !== undefined && !isSwiftTypeName(intentName)) {
+    throw new Error(`Widget '${widget.id}': appIntent.intentName ${SWIFT_TYPE_NAME_RULE}`)
+  }
+  for (const { name, dynamicOptions, entityName } of parameters) {
+    if (entityName !== undefined && dynamicOptions !== true) {
+      throw new Error(`Widget '${widget.id}': appIntent parameter '${name}' entityName needs dynamicOptions`)
+    }
+    if (entityName !== undefined && !isSwiftTypeName(entityName)) {
+      throw new Error(`Widget '${widget.id}': appIntent parameter '${name}' entityName ${SWIFT_TYPE_NAME_RULE}`)
+    }
+  }
+}
+
+function isSwiftTypeName(value: unknown): boolean {
+  return typeof value === 'string' && SWIFT_TYPE_NAME_PATTERN.test(value) && !value.startsWith('Voltra')
+}
+
+/**
+ * Widgets share an intent or entity by naming it the same, and the Swift generator emits each name
+ * once, from the first widget that uses it (`claimSwiftType`). So a name has to mean one type: a
+ * shared intent the same parameters, and no name two kinds of type. A shared entity's choices are
+ * stored under its name, so it needs nothing more.
+ */
+function validateSharedSwiftTypeNames(widgets: IOSWidgetConfig[]): void {
+  const intents = new Map<string, { widgetId: string; parameters: AppIntentParameter[] }>()
+  const entities = new Set<string>()
+
+  for (const widget of widgets) {
+    const { intentName, parameters = [] } = widget.appIntent ?? {}
+    if (intentName !== undefined) {
+      const first = intents.get(intentName)
+      // The shared intent is generated from the first widget, so any difference would be dropped.
+      if (first && !isDeepStrictEqual(first.parameters, parameters)) {
+        throw new Error(
+          `Widgets '${first.widgetId}' and '${widget.id}' share appIntent.intentName '${intentName}', so they must declare the same parameters`
+        )
+      }
+      // Without an entityName each widget would name its own entity, while the shared intent uses the first one's.
+      const unnamed = parameters.find((parameter) => parameter.dynamicOptions && parameter.entityName === undefined)
+      if (first && unnamed) {
+        throw new Error(
+          `Widgets '${first.widgetId}' and '${widget.id}' share appIntent.intentName '${intentName}', so dynamicOptions parameter '${unnamed.name}' needs an entityName`
+        )
+      }
+      if (!first) {
+        intents.set(intentName, { widgetId: widget.id, parameters })
+      }
+    }
+
+    for (const { entityName } of parameters) {
+      if (entityName !== undefined) {
+        entities.add(entityName)
+      }
+    }
+  }
+
+  for (const entityName of entities) {
+    const query = `${entityName}Query`
+    if (intents.has(entityName) || intents.has(query) || entities.has(query)) {
+      throw new Error(
+        `entityName '${entityName}' generates the types '${entityName}' and '${query}', and another intentName or entityName uses one of them`
+      )
     }
   }
 }
@@ -115,6 +198,8 @@ export function validateIOSConfigPluginProps(props: IOSConfigPluginProps, projec
       }
       seenKinds.add(kind)
     }
+
+    validateSharedSwiftTypeNames(props.widgets)
   }
 
   if (props.liveActivities !== undefined) {

@@ -753,17 +753,60 @@ async function generateInitialStatesSwift(
   ].join('\n')
 }
 
+/**
+ * The retry button of the Dynamic Widget dev error view (ADR 0013 §4). It is generated into the
+ * extension rather than shipped in VoltraWidgetRuntime because the extension's App Intents metadata
+ * only lists intents defined in the extension target; a button built from a library's intent draws
+ * but does nothing when tapped. Keep it identical to the Expo config plugin's output.
+ *
+ * A timeline reload is the whole retry: the dev provider fetches the bundle from Metro and evaluates
+ * it on every `getTimeline`. Below iOS 17 there is no button, and the view says to reload instead.
+ */
+const DYNAMIC_WIDGET_RETRY_SWIFT = [
+  '// MARK: - Dynamic Widget retry (dev error view)',
+  '',
+  '@available(iOS 17.0, *)',
+  'struct VoltraDynamicWidgetRetryIntent: AppIntent {',
+  '  static var title: LocalizedStringResource = "Retry Dynamic Widget"',
+  '  static var isDiscoverable: Bool = false',
+  '',
+  '  @Parameter(title: "Widget ID")',
+  '  var widgetId: String',
+  '',
+  '  init() {}',
+  '',
+  '  init(widgetId: String) {',
+  '    self.widgetId = widgetId',
+  '  }',
+  '',
+  '  func perform() async throws -> some IntentResult {',
+  '    WidgetCenter.shared.reloadTimelines(ofKind: VoltraWidgetKind.kind(for: widgetId))',
+  '    return .result()',
+  '  }',
+  '}',
+  '',
+  'let voltraDynamicWidgetRetryButton: VoltraDynamicWidgetRetryButton? = {',
+  '  if #available(iOS 17.0, *) {',
+  '    return { widgetId, label in',
+  '      AnyView(Button(intent: VoltraDynamicWidgetRetryIntent(widgetId: widgetId)) { label }.buttonStyle(.plain))',
+  '    }',
+  '  }',
+  '  return nil',
+  '}()',
+].join('\n')
+
 function generateWidgetBundleSwift(widgets: DetectedIOSWidget[]): string {
   const needsFoundation = widgets.some(
     (widget) => isWidgetLocalizedMap(widget.displayName) || isWidgetLocalizedMap(widget.description)
   )
   const appIntentWidgets = widgets.filter(widgetUsesAppIntent)
+  const hasDynamicWidgets = widgets.some((widget) => widget.clientRendered)
   const imports = [
     needsFoundation ? 'import Foundation' : undefined,
-    appIntentWidgets.length > 0 ? 'import AppIntents' : undefined,
+    appIntentWidgets.length > 0 || hasDynamicWidgets ? 'import AppIntents' : undefined,
     'import SwiftUI',
     'import WidgetKit',
-    'import VoltraRuntime',
+    'import VoltraWidgetRuntime',
   ]
     .filter((value): value is string => value !== undefined)
     .join('\n')
@@ -818,6 +861,7 @@ function generateWidgetBundleSwift(widgets: DetectedIOSWidget[]): string {
     '',
     widgetStructs,
     '',
+    ...(hasDynamicWidgets ? [DYNAMIC_WIDGET_RETRY_SWIFT, ''] : []),
   ].join('\n')
 }
 
@@ -843,7 +887,8 @@ function generateWidgetStruct(widget: DetectedIOSWidget): string {
         '    ) { entry in',
         '      VoltraClientWidgetContentView(',
         '        entry: entry,',
-        '        initialState: VoltraWidgetInitialStates.getInitialState(for: widgetId)',
+        '        initialState: VoltraWidgetInitialStates.getInitialState(for: widgetId),',
+        '        retryButton: voltraDynamicWidgetRetryButton',
         '      )',
       ].join('\n')
     : [
@@ -898,17 +943,18 @@ function generateClientAppIntentWidgetCode(
   const optionEnums = widget.appIntent.parameters
     .filter(hasParameterOptions)
     .map((parameter) => generateParameterOptionEnum(widget.id, parameter))
+  const optionEntities = widget.appIntent.parameters
+    .filter(hasDynamicOptions)
+    .map((parameter) => generateDynamicOptionEntity(widget.id, parameter))
   const parameterDeclarations = widget.appIntent.parameters
-    .map(
-      (parameter) =>
-        `  @Parameter(title: ${sheetStringLiteral(
-          parameter.title,
-          widgetParameterTitleKey(widget.id, parameter.name)
-        )}, default: ${parameterDefaultExpression(parameter)})\n  var ${parameter.name}: ${parameterSwiftType(
-          widget.id,
-          parameter
-        )}`
-    )
+    .map((parameter) => {
+      const title = sheetStringLiteral(parameter.title, widgetParameterTitleKey(widget.id, parameter.name))
+      const defaultArgument = hasDynamicOptions(parameter) ? '' : `, default: ${parameterDefaultExpression(parameter)}`
+      return `  @Parameter(title: ${title}${defaultArgument})\n  var ${parameter.name}: ${parameterSwiftType(
+        widget.id,
+        parameter
+      )}`
+    })
     .join('\n\n')
   const initializerParameters = widget.appIntent.parameters
     .map((parameter) => `${parameter.name}: ${parameterSwiftType(widget.id, parameter)}`)
@@ -918,10 +964,7 @@ function generateClientAppIntentWidgetCode(
     .join('\n')
   const configuredDictionary = createSwiftDictionaryLiteral(
     widget.appIntent.parameters.map(
-      (parameter) =>
-        `${JSON.stringify(parameter.name)}: configuration.${parameter.name}${
-          hasParameterOptions(parameter) ? '.rawValue' : ''
-        }`
+      (parameter) => `${JSON.stringify(parameter.name)}: ${configuredValueExpression(widget.id, parameter)}`
     )
   )
   const defaultDictionary = createSwiftDictionaryLiteral(
@@ -940,12 +983,12 @@ function generateClientAppIntentWidgetCode(
       ]
     : [
         `    let entry = await VoltraClientWidgetProvider.loadEntry(widgetId: widgetId, configuration: ${configuredDictionary})`,
-        '    return Timeline(entries: [entry], policy: .never)',
+        '    return Timeline(entries: VoltraClientWidgetProvider.timelineEntries(from: entry), policy: .never)',
         '  }',
       ]
 
   return [
-    ...optionEnums.flatMap((optionEnum) => [optionEnum, '']),
+    ...[...optionEnums, ...optionEntities].flatMap((declaration) => [declaration, '']),
     `@available(iOS 17.0, *)`,
     `struct ${intentName}: WidgetConfigurationIntent {`,
     `  static var title: LocalizedStringResource = ${JSON.stringify(intentTitle)}`,
@@ -991,7 +1034,8 @@ function generateClientAppIntentWidgetCode(
     '    ) { entry in',
     '      VoltraClientWidgetContentView(',
     '        entry: entry,',
-    '        initialState: VoltraWidgetInitialStates.getInitialState(for: widgetId)',
+    '        initialState: VoltraWidgetInitialStates.getInitialState(for: widgetId),',
+    '        retryButton: voltraDynamicWidgetRetryButton',
     '      )',
     '    }',
     `    .configurationDisplayName(${displayNameExpr})`,
@@ -1022,6 +1066,10 @@ function createSwiftLabelExpression(
 
 /** The raw default, as env.configuration sees it before the user configures anything. */
 function swiftDefaultValue(parameter: IOSWidgetAppIntentParameter): string {
+  // A dynamicOptions placeholder only renders before the app has set any choices.
+  if (hasDynamicOptions(parameter)) {
+    return '""'
+  }
   if (hasParameterOptions(parameter)) {
     return JSON.stringify(parameter.options![defaultOptionIndex(parameter)]!.value)
   }
@@ -1030,6 +1078,29 @@ function swiftDefaultValue(parameter: IOSWidgetAppIntentParameter): string {
 
 function hasParameterOptions(parameter: IOSWidgetAppIntentParameter): boolean {
   return (parameter.options?.length ?? 0) > 0
+}
+
+function hasDynamicOptions(parameter: IOSWidgetAppIntentParameter): boolean {
+  return parameter.dynamicOptions === true
+}
+
+function dynamicOptionEntityName(widgetId: string, parameter: IOSWidgetAppIntentParameter): string {
+  return `VoltraWidget_${widgetId}_${parameter.name}_Choice`
+}
+
+/**
+ * The configured value of a parameter, as env.configuration receives it. An entity parameter has no
+ * code default: it is nil until the user picks, and when the picked choice is no longer offered, so
+ * both fall back to the first choice.
+ */
+function configuredValueExpression(widgetId: string, parameter: IOSWidgetAppIntentParameter): string {
+  if (hasDynamicOptions(parameter)) {
+    return `(configuration.${parameter.name}?.id ?? ${dynamicOptionEntityName(
+      widgetId,
+      parameter
+    )}Query().fallbackValue())`
+  }
+  return `configuration.${parameter.name}${hasParameterOptions(parameter) ? '.rawValue' : ''}`
 }
 
 function defaultOptionIndex(parameter: IOSWidgetAppIntentParameter): number {
@@ -1042,6 +1113,9 @@ function parameterOptionEnumName(widgetId: string, parameterName: string): strin
 }
 
 function parameterSwiftType(widgetId: string, parameter: IOSWidgetAppIntentParameter): string {
+  if (hasDynamicOptions(parameter)) {
+    return `${dynamicOptionEntityName(widgetId, parameter)}?`
+  }
   return hasParameterOptions(parameter) ? parameterOptionEnumName(widgetId, parameter.name) : 'String'
 }
 
@@ -1079,6 +1153,51 @@ function generateParameterOptionEnum(widgetId: string, parameter: IOSWidgetAppIn
         )},`
     ),
     '  ]',
+    '}',
+  ].join('\n')
+}
+
+/**
+ * A `dynamicOptions` parameter lists choices the app sets at runtime with `setWidgetParameterOptions`,
+ * so it becomes an `AppEntity` whose query reads them from the App Group. The first choice is the
+ * default, and a placement whose choice went away falls back to it. Mirrors
+ * `generateDynamicOptionEntity` in `@use-voltra/ios-client`'s Expo plugin.
+ */
+function generateDynamicOptionEntity(widgetId: string, parameter: IOSWidgetAppIntentParameter): string {
+  const entityName = dynamicOptionEntityName(widgetId, parameter)
+  const typeTitle = sheetStringLiteral(parameter.title, widgetParameterTitleKey(widgetId, parameter.name))
+
+  return [
+    '@available(iOS 17.0, *)',
+    `struct ${entityName}: AppEntity {`,
+    '  let id: String',
+    '  let title: String',
+    '',
+    `  static var typeDisplayRepresentation: TypeDisplayRepresentation = ${typeTitle}`,
+    `  static var defaultQuery = ${entityName}Query()`,
+    '',
+    '  var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\\(title)") }',
+    '}',
+    '',
+    '@available(iOS 17.0, *)',
+    `struct ${entityName}Query: EntityQuery {`,
+    `  func entities(for identifiers: [String]) async throws -> [${entityName}] {`,
+    '    choices().filter { identifiers.contains($0.id) }',
+    '  }',
+    '',
+    `  func suggestedEntities() async throws -> [${entityName}] { choices() }`,
+    '',
+    `  func defaultResult() async -> ${entityName}? { choices().first }`,
+    '',
+    '  /// The value a placement gets when its choice is gone, or "" when there are no choices.',
+    '  func fallbackValue() -> String { choices().first?.id ?? "" }',
+    '',
+    `  private func choices() -> [${entityName}] {`,
+    `    VoltraWidgetDefaults.widgetParameterOptions(widgetId: ${JSON.stringify(widgetId)}, parameter: ${JSON.stringify(
+      parameter.name
+    )})`,
+    `      .map { ${entityName}(id: $0.value, title: $0.title) }`,
+    '  }',
     '}',
   ].join('\n')
 }

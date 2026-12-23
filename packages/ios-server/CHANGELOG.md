@@ -1,5 +1,38 @@
 # @use-voltra/ios-server
 
+## 2.9.1
+
+### Patch Changes
+
+- @use-voltra/core@2.9.1
+- @use-voltra/ios@2.9.1
+- @use-voltra/server@2.9.1
+
+## 2.9.0
+
+### Patch Changes
+
+- Updated dependencies [b856d09]
+  - @use-voltra/ios@2.9.0
+  - @use-voltra/core@2.9.0
+  - @use-voltra/server@2.9.0
+
+## 2.8.1
+
+### Patch Changes
+
+- @use-voltra/core@2.8.1
+- @use-voltra/ios@2.8.1
+- @use-voltra/server@2.8.1
+
+## 2.8.0
+
+### Patch Changes
+
+- @use-voltra/core@2.8.0
+- @use-voltra/ios@2.8.0
+- @use-voltra/server@2.8.0
+
 ## 2.7.1
 
 ### Patch Changes

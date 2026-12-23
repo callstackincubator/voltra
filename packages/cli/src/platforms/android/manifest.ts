@@ -3,6 +3,7 @@ import { Builder, parseStringPromise } from 'xml2js'
 import { readTextFile, writeTextFile } from '../../fs/readWrite'
 import { toRelativePath } from '../../fs/path'
 import { VoltraCliError } from '../../reporting/summary'
+import { androidResourceSegment } from './resourceName'
 
 import type { NormalizedVoltraAndroidConfig } from '../../config/types'
 import type { AndroidProjectDiscovery } from '../../discovery/android'
@@ -26,6 +27,9 @@ const WIDGET_RECEIVER_NAME_PREFIX = '.widget.VoltraWidget_'
 const WIDGET_RECEIVER_NAME_SUFFIX = 'Receiver'
 const WIDGET_INFO_RESOURCE_PREFIX = '@xml/voltra_widget_'
 const WIDGET_INFO_RESOURCE_SUFFIX = '_info'
+const APPWIDGET_CONFIGURE_ACTION = 'android.appwidget.action.APPWIDGET_CONFIGURE'
+/** The configuration screen of ADR 0015, shipped in the library. Same name as the Expo plugin. */
+export const CONFIGURE_ACTIVITY_NAME = 'voltra.dynamicwidget.VoltraWidgetConfigureActivity'
 
 export interface EnsureAndroidManifestOptions {
   projectRoot: string
@@ -54,12 +58,18 @@ interface AndroidManifestPermission {
 interface AndroidManifestApplication {
   $?: Record<string, string>
   receiver?: AndroidManifestReceiver[]
+  activity?: AndroidManifestActivity[]
 }
 
 interface AndroidManifestReceiver {
   $?: Record<string, string>
   'intent-filter'?: AndroidManifestIntentFilter[]
   'meta-data'?: AndroidManifestMetaData[]
+}
+
+interface AndroidManifestActivity {
+  $?: Record<string, string>
+  'intent-filter'?: AndroidManifestIntentFilter[]
 }
 
 interface AndroidManifestIntentFilter {
@@ -116,6 +126,11 @@ export async function ensureAndroidManifest(
   for (const widget of android.widgets) {
     ensureWidgetReceiver(receivers, widget.id)
   }
+
+  reconcileConfigureActivity(
+    application,
+    android.widgets.some((widget) => widget.configurationScreen === true)
+  )
 
   const nextContent = `${XML_BUILDER.buildObject(manifestDocument)}\n`
 
@@ -212,8 +227,8 @@ function reconcileNotificationReceiver(receivers: AndroidManifestReceiver[], ena
 
 function ensureWidgetReceiver(receivers: AndroidManifestReceiver[], widgetId: string): void {
   const receiverName = `.widget.VoltraWidget_${widgetId}Receiver`
-  const metadataResource = `@xml/voltra_widget_${widgetId}_info`
-  const labelResource = `@string/voltra_widget_${widgetId}_label`
+  const metadataResource = `@xml/voltra_widget_${androidResourceSegment(widgetId)}_info`
+  const labelResource = `@string/voltra_widget_${androidResourceSegment(widgetId)}_label`
   const receiver = findReceiverByName(receivers, receiverName)
 
   if (receiver) {
@@ -258,6 +273,47 @@ function removeStaleWidgetReceivers(receivers: AndroidManifestReceiver[], widget
     const metadataResource = getReceiverMetadataResource(receiver)
     return metadataResource === undefined || isWidgetMetadataResource(metadataResource)
   })
+}
+
+/**
+ * The configuration activity is declared only while a widget opts in, like the Expo plugin. An
+ * existing entry with that name, such as one the app declared itself, is replaced by the generated
+ * one in place, and removed when no widget opts in. Other activities are left alone.
+ */
+function reconcileConfigureActivity(application: AndroidManifestApplication, enabled: boolean): void {
+  const isConfigureActivity = (activity: AndroidManifestActivity) =>
+    activity.$?.['android:name'] === CONFIGURE_ACTIVITY_NAME
+  if (!enabled) {
+    removeEntries(application.activity ?? [], isConfigureActivity)
+    return
+  }
+
+  const activities = application.activity ?? []
+  const activity = createConfigureActivity()
+  const index = activities.findIndex(isConfigureActivity)
+
+  if (index === -1) {
+    activities.push(activity)
+  } else {
+    activities[index] = activity
+    removeDuplicateEntries(activities, isConfigureActivity)
+  }
+  application.activity = activities
+}
+
+function createConfigureActivity(): AndroidManifestActivity {
+  return {
+    $: {
+      'android:name': CONFIGURE_ACTIVITY_NAME,
+      // The launcher starts it, so it must be exported; it checks the placement is ours.
+      'android:exported': 'true',
+      'android:excludeFromRecents': 'true',
+      'android:theme': '@android:style/Theme.Translucent.NoTitleBar',
+      // Keeps the open dialog and unsaved picks across rotation instead of recreating the screen.
+      'android:configChanges': 'orientation|screenSize|screenLayout|keyboardHidden',
+    },
+    'intent-filter': [{ action: [{ $: { 'android:name': APPWIDGET_CONFIGURE_ACTION } }] }],
+  }
 }
 
 function ensureAppWidgetUpdateIntentFilter(receiver: AndroidManifestReceiver): void {

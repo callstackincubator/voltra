@@ -3,7 +3,7 @@ title: "Dynamic Widgets"
 description: "Write iOS widgets whose entry component renders on the device and reacts to app-supplied props and device state such as color scheme and locale."
 ---
 
-Dynamic Widgets run their entry component on-device and can react to both app-supplied runtime props and current device state on iOS. Declare a Dynamic Widget in `app.json` with a stable `id` and an explicit `entry`, then default-export the Dynamic Widget from that file.
+Dynamic Widgets run their entry component on-device and can react to both app-supplied runtime props and current device state on iOS. Declare a Dynamic Widget in the widget config (`app.json` with Expo, `voltra.config.ts` with the React Native CLI) with a stable `id` and an explicit `entry`, then default-export the Dynamic Widget from the `entry` file.
 
 That means your Dynamic Widget can react to:
 
@@ -14,7 +14,7 @@ That means your Dynamic Widget can react to:
 - `env.showsWidgetContainerBackground`
 - `env.configuration` when you also add widget parameters
 
-When you change `app.json`, run Expo Prebuild or Voltra Apply so the updated widget configuration is available on device. If you change only the widget JS, reopen the app in development and the widget updates automatically.
+When you change the widget config, run Expo Prebuild or Voltra Apply so the updated widget configuration is available on device. If you change only the widget JS, reopen the app in development and the widget updates automatically.
 
 ## Set up Metro
 
@@ -35,12 +35,23 @@ const config = getDefaultConfig(__dirname)
 module.exports = withVoltra(config)
 ```
 
+In a React Native CLI app, wrap the config from `@react-native/metro-config` instead:
+
+```js title="metro.config.js"
+const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config')
+const { withVoltra } = require('@use-voltra/metro')
+
+const config = {}
+
+module.exports = withVoltra(mergeConfig(getDefaultConfig(__dirname), config))
+```
+
 ## How to use it
 
-1. Add an iOS widget declaration to `app.json` with an `id`, an `entry`, and any widget metadata you need.
+1. Add an iOS widget declaration to the widget config with an `id`, an `entry`, and any widget metadata you need.
 2. Default-export the widget function or component from the module named by `entry`.
 3. Use `initialStatePath` if you want a pre-rendered first view.
-4. Re-run Expo Prebuild or Voltra Apply after updating `app.json`.
+4. Re-run Expo Prebuild or Voltra Apply after updating the widget config.
 5. Keep iOS and Android widget declarations separate; the same `id` can exist on both platforms because each platform is configured separately.
 
 ```tsx
@@ -156,6 +167,28 @@ Props do not have to come from the app. Add a `serverUpdate` alongside `entry` a
 The response object becomes the same first argument `updateDynamicWidget` passes, so the entry component does not change. Because the server returns data rather than a rendered payload, the backend can be written in any language.
 
 `updateDynamicWidget` keeps working on a server-driven widget — the next fetch simply overwrites what you wrote. See [Server-driven widgets](/ios/development/server-driven-widgets) for the response contract, the `env.serverUpdate` fields, and how to take a widget over.
+
+## Changing at known times
+
+A Dynamic Widget is drawn once per reload or fetch, and those are minutes to hours apart. When the props already say when the widget has to change, such as the next item of a schedule starting or a new day beginning, export `timeline` from the widget entry. It receives the current props and returns the times to draw the widget at, as `Date`s or epoch milliseconds:
+
+```tsx
+export function timeline(props: { departures?: { at: number }[] }): number[] {
+  return (props.departures ?? []).map((departure) => departure.at)
+}
+
+export default function DeparturesWidget(props, env) {
+  const now = env.date.valueOf()
+  const next = props.departures?.find((departure) => departure.at > now)
+  // ...
+}
+```
+
+Each future time becomes an entry in the widget's timeline, and the entry component is drawn with `env.date` set to that listed time, so pick what to show from `env.date` rather than from the clock. This works for every Dynamic Widget, with or without a `serverUpdate`. The next reload or fetch replaces the whole timeline with one built from the new props. A widget without a `timeline` export is drawn once per reload, as before, and pays nothing for the feature.
+
+List the times at which the content actually changes, not one per minute: past times are ignored and at most 120 are kept, which keeps the timeline WidgetKit stores small, and the next reload builds a new one anyway. For a countdown or a clock, use [`Timer`](/ios/components/status#timer), which ticks on its own. Anything other than an array of `Date`s or epoch milliseconds throws and is logged, and the widget still renders without the extra times. Props arrive as JSON, so turn ISO date strings into `Date`s first, and filter out missing values before returning.
+
+WidgetKit may render an upcoming entry ahead of its time. Such a render is not kept as the last good render, so a later render failure never falls back to content from the future.
 
 ## When a render fails
 

@@ -3,7 +3,7 @@ title: "Dynamic Widgets"
 description: "Write Android widgets whose entry component renders on the device and reacts to app-supplied props and device state such as locale and color scheme."
 ---
 
-Dynamic Widgets run their entry component on-device and can react to both app-supplied runtime props and current device state. Declare a Dynamic Widget in `app.json` with a stable `id` and an explicit `entry`, then default-export the Dynamic Widget from that file.
+Dynamic Widgets run their entry component on-device and can react to both app-supplied runtime props and current device state. Declare a Dynamic Widget in the widget config (`app.json` with Expo, `voltra.config.ts` with the React Native CLI) with a stable `id` and an explicit `entry`, then default-export the Dynamic Widget from the `entry` file.
 
 Your Dynamic Widget can react to:
 
@@ -13,7 +13,7 @@ Your Dynamic Widget can react to:
 - `env.configuration`
 - `AndroidDynamicColors` tokens, which resolve to the current Material You palette natively
 
-When you change `app.json`, run Expo Prebuild or Voltra Apply so the updated Dynamic Widget configuration is available on device. If you change only the Dynamic Widget JS, reopen the app in development and the Dynamic Widget updates automatically.
+When you change the widget config, run Expo Prebuild or Voltra Apply so the updated Dynamic Widget configuration is available on device. If you change only the Dynamic Widget JS, reopen the app in development and the Dynamic Widget updates automatically.
 
 ## Set up Metro
 
@@ -34,12 +34,23 @@ const config = getDefaultConfig(__dirname)
 module.exports = withVoltra(config)
 ```
 
+In a React Native CLI app, wrap the config from `@react-native/metro-config` instead:
+
+```js title="metro.config.js"
+const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config')
+const { withVoltra } = require('@use-voltra/metro')
+
+const config = {}
+
+module.exports = withVoltra(mergeConfig(getDefaultConfig(__dirname), config))
+```
+
 ## How to use it
 
-1. Add an Android Dynamic Widget declaration to `app.json` with an `id`, an `entry`, and any Dynamic Widget metadata you need.
+1. Add an Android Dynamic Widget declaration to the widget config with an `id`, an `entry`, and any Dynamic Widget metadata you need.
 2. Default-export the Dynamic Widget function or component from the module named by `entry`.
 3. Use `initialStatePath` if you want a pre-rendered first view.
-4. Re-run Expo Prebuild or Voltra Apply after updating `app.json`.
+4. Re-run Expo Prebuild or Voltra Apply after updating the widget config.
 5. Keep Android and iOS Dynamic Widget declarations separate; the same `id` can exist on both platforms because each platform is configured separately.
 
 ```tsx
@@ -189,6 +200,28 @@ The response object becomes the same first argument `updateAndroidDynamicWidget`
 
 `updateAndroidDynamicWidget` keeps working on a server-driven widget — the next fetch simply overwrites what you wrote. See [Server-driven widgets](/android/development/server-driven-widgets) for the response contract, the `env.serverUpdate` fields, and how to take a widget over.
 
+## Changing at known times
+
+A Dynamic Widget is drawn when its props change, and server fetches are 15 minutes or more apart. When the props already say when the widget has to change, such as the next item of a schedule starting or a new day beginning, export `timeline` from the widget entry. It receives the current props and returns the times to draw the widget at, as `Date`s or epoch milliseconds:
+
+```tsx
+export function timeline(props: { departures?: { at: number }[] }): number[] {
+  return (props.departures ?? []).map((departure) => departure.at)
+}
+
+export default function DeparturesWidget(props, env) {
+  const now = env.date.valueOf()
+  const next = props.departures?.find((departure) => departure.at > now)
+  // ...
+}
+```
+
+Voltra keeps one alarm per placement for the earliest future time. It is a non-waking, inexact `AlarmManager.RTC` alarm that needs no exact-alarm permission, so a redraw can run up to 10 minutes after the listed time, and a sleeping phone redraws when it wakes. `env.date` is when the redraw actually runs, not the listed time, so pick what to show from `env.date`. Each redraw sets the alarm for the next time. This works for every Dynamic Widget, with or without a `serverUpdate`, using the props it last received. Removing a placement cancels its alarm. A widget without a `timeline` export is drawn as before and pays nothing for the feature.
+
+List the times at which the content actually changes, not one per minute: each one is a redraw, and the 10-minute window makes finer steps meaningless, so this does not suit a ticking countdown. Anything other than an array of `Date`s or epoch milliseconds throws and is logged, and the widget still renders without the extra times. Props arrive as JSON, so turn ISO date strings into `Date`s first, and filter out missing values before returning.
+
+Android clears alarms on reboot and force-stop. After a reboot, Android asks every placed widget to update, which redraws it for the current time and sets the alarm again. After a force-stop, the widget keeps what it last drew until its next props update or fetch.
+
 ## Configure each placed widget separately
 
 Every widget placed on the Home Screen has its own `appWidgetId`. Give one placement its own values and it renders them alone — the usual reason to place a widget twice, like one weather widget on London and another on New York. The widget code does not change: it still reads `env.configuration`, and now gets the values of the placement being drawn.
@@ -244,9 +277,67 @@ Removing a widget from the Home Screen drops that placement's values, so adding 
 
 These APIs reject when the `appWidgetId` is not a placement of one of your own Dynamic Widgets: `VOLTRA_WIDGET_INSTANCE_NOT_FOUND` when nothing of yours is placed with that id, `VOLTRA_WIDGET_KIND_MISMATCH` when the placement is a payload-driven widget, and `VOLTRA_WIDGET_NOT_FOUND` when the widget id cannot be resolved. Nothing is stored unless the call succeeds.
 
+### Choices the app sets at runtime
+
+When a parameter's values come from the user's own data, like the teams they follow or the accounts they have, declare it in `appIntent.parameters` with `dynamicOptions: true` instead of `options`, and supply the choices from the app whenever they change:
+
+```json
+{
+  "name": "team",
+  "title": "Team",
+  "dynamicOptions": true
+}
+```
+
+```typescript
+import { setWidgetParameterOptions, setWidgetInstanceConfiguration } from '@use-voltra/android-client'
+
+await setWidgetParameterOptions('scores_widget', 'team', [
+  { value: 'red', title: 'Red Lions' },
+  { value: 'blue', title: 'Blue Hawks' },
+])
+
+// Pick one placement's value.
+await setWidgetInstanceConfiguration(appWidgetId, 'team', 'blue')
+```
+
+A placement with no value, or whose value is no longer among the choices, renders with the first choice, and until the app sets choices `env.configuration.team` is `""`. Android has no native picker for these choices yet, so the app picks each placement's value with `setWidgetInstanceConfiguration`. `clearAndroidWidget` and `clearAllAndroidWidgets` remove the stored choices.
+
+`setWidgetParameterOptions` rejects with `VOLTRA_WIDGET_NOT_FOUND` for an unknown widget, `VOLTRA_WIDGET_KIND_MISMATCH` for a payload-driven widget, and `VOLTRA_WIDGET_PARAMETER_NOT_DECLARED` for a parameter the widget does not declare with `dynamicOptions`. It throws for an option without a string `value` and `title`, or a `value` that is empty or listed twice. Nothing is stored unless the call succeeds.
+
+### Let users configure from the Home Screen
+
+Set `configurationScreen: true` on a widget to let users change a placement's values from the launcher on Android 12 and newer:
+
+```json
+{
+  "id": "scores_widget",
+  "entry": "./widgets/scores.tsx",
+  "appIntent": {
+    "parameters": [
+      { "name": "team", "title": "Team", "dynamicOptions": true },
+      {
+        "name": "units",
+        "title": "Units",
+        "default": "metric",
+        "options": [
+          { "value": "metric", "title": "Metric" },
+          { "value": "imperial", "title": "Imperial" }
+        ]
+      }
+    ]
+  },
+  "configurationScreen": true
+}
+```
+
+Touch and hold the placed widget, then tap **Reconfigure**. Voltra's screen lists every `appIntent` parameter with the value that placement shows now: `options` and `dynamicOptions` as a list to pick from, anything else as text. Tapping **OK** saves the values the user changed as that placement's own values, exactly like `setWidgetInstanceConfiguration`, and redraws it. A value left as it was is not saved, so the placement keeps following widget-type values for it. A `dynamicOptions` pick is always saved, because the value shown may be the first-choice fallback. **Cancel** leaves without saving. A `dynamicOptions` parameter without choices yet tells the user to open the app. Titles come from the same localized copy as iOS. That message is the one string not taken from `app.json`: Voltra ships it in English as `voltra_configure_no_choices`, and you translate it by defining the same string in your app's `res/values-<locale>/strings.xml`.
+
+Adding the widget does not open the screen; the placement starts from the widget-type values. Below Android 12, launchers cannot skip or reopen a configuration screen, so Voltra does not offer it there and the app stays the only place to change a placement's values. A widget pinned with `requestPinAndroidWidget` also starts without it. `configurationScreen` needs `entry` and `appIntent.parameters`.
+
 ### Platform differences
 
-The Home Screen's own edit gesture does not open a Voltra configuration screen yet, so your app is the only place to change a placement's values on Android. On iOS the system Edit Widget sheet writes them instead, generated from the same `appIntent.parameters`, and the widget reads `env.configuration` exactly as it does here.
+On iOS the system Edit Widget sheet writes a placement's values, generated from the same `appIntent.parameters`, and the widget reads `env.configuration` exactly as it does here. On Android the app writes them, and on Android 12+ so does the configuration screen when the widget opts in.
 
 ## When a render fails
 

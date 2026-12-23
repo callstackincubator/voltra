@@ -1,5 +1,44 @@
 # voltra
 
+## 2.9.1
+
+### Patch Changes
+
+- @use-voltra/compiler@2.9.1
+
+## 2.9.0
+
+### Minor Changes
+
+- 97d94cb: `voltra apply` now supports `configurationScreen` on Android widgets, so users can change a widget's `appIntent` values from the launcher's Reconfigure action on Android 12 and newer, the same as with Expo prebuild. Previously `voltra apply` stopped with an error when a widget set it. Turning the option off again removes the generated files and the activity from the manifest.
+- 24030ff: `voltra apply` now supports `dynamicOptions` on `appIntent.parameters`, so a parameter can pick from choices the app sets at runtime with `setWidgetParameterOptions` on both iOS and Android, the same as with Expo prebuild. Previously `voltra apply` stopped with an error when a widget set it.
+
+### Patch Changes
+
+- de868ab: In debug builds, the error view of a Dynamic Widget in an app set up with `voltra apply` now has the tap-to-retry button on iOS 17 and later, the same as with Expo prebuild. Run `voltra apply` again to regenerate the widget bundle file and get it.
+- e8c5bd0: `voltra apply` no longer produces an Android project that fails to build when a widget id contains uppercase letters, such as `WeatherWidget`. The Gradle build used to stop in `mergeDebugResources` with "'W' is not a valid file-based resource name character". Run `voltra apply` again to fix an existing project: it renames the generated widget resource files and updates the manifest.
+  - @use-voltra/compiler@2.9.0
+
+## 2.8.1
+
+### Patch Changes
+
+- 8aa168b: `voltra apply --platform ios` no longer generates a widget extension that fails to build with "Unable to resolve module dependency: 'VoltraRuntime'". Since 2.4.0 the generated `VoltraWidgetBundle.swift` imported the app's module instead of `VoltraWidgetRuntime`, the module the widget extension links. Run `voltra apply --platform ios` again after updating.
+  - @use-voltra/compiler@2.8.1
+
+## 2.8.0
+
+### Minor Changes
+
+- f36be62: Dynamic Widgets on iOS can export `timeline(props)` from their entry to be drawn again at known times between reloads and fetches, so a schedule changes on time instead of at the next reload. It works with or without a `serverUpdate`. The export returns `Date`s or epoch milliseconds; anything other than an array of Dates or epoch milliseconds throws and is logged. A widget without the export costs nothing extra.
+
+### Patch Changes
+
+- fe98621: An Android Dynamic Widget can set `configurationScreen: true` to let users change a placement's `appIntent` values from the launcher's Reconfigure action on Android 12 and newer. The screen lists every parameter (fixed `options`, `dynamicOptions` choices from `setWidgetParameterOptions`, and free text) and saves the changes as that placement's own values, like `setWidgetInstanceConfiguration`. Adding the widget does not open it, and below Android 12 nothing changes. Voltra Apply stops with an error if a widget sets it.
+- aa001c6: Let an Edit Widget parameter pick from choices the app sets at runtime with `setWidgetParameterOptions` (`dynamicOptions: true`). A placement whose choice is no longer listed falls back to the first choice, and with no choices the parameter is `""`. Each placement's choice is part of its server request `configuration`, so server-driven widgets fetch per choice. `setWidgetParameterOptions` rejects empty or duplicate values, an unknown widget (`VOLTRA_WIDGET_NOT_FOUND`), a payload-driven widget (`VOLTRA_WIDGET_KIND_MISMATCH`) and a parameter not declared with `dynamicOptions` (`VOLTRA_WIDGET_PARAMETER_NOT_DECLARED`), and `clearWidget` and `clearAllWidgets` also remove the stored choices. `dynamicOptions` works with Expo prebuild only; `voltra apply` stops with an error instead of dropping it.
+- 6bbc4e3: Let a configurable widget name its generated intent (`appIntent.intentName`) and a `dynamicOptions` entity (`entityName`), so moving an existing widget to Voltra keeps the Edit Widget choices people made. Widgets that share the names share one generated type, and a shared entity's choices are stored once under its name, so `setWidgetParameterOptions` on any of those widgets sets and reloads them all. Prebuild rejects names that aren't Swift identifiers, names starting with `Voltra`, one name used for two kinds of type, and widgets sharing an intent with different parameters. Both options work with Expo prebuild only; `voltra apply` stops with an error instead of dropping them.
+  - @use-voltra/compiler@2.8.0
+
 ## 2.7.1
 
 ### Patch Changes
